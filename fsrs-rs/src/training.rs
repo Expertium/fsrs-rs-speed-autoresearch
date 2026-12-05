@@ -1208,10 +1208,17 @@ pub struct CardArena {
     /// Every card's reviews, concatenated, each card in chronological order.
     pub reviews: Vec<FSRSReview>,
     /// `n_cards + 1` offsets into `reviews` (card c spans `offsets[c]..offsets[c + 1]`).
+    /// Cards MUST be in ascending order of their first scored step's review_th (i.e. of their first
+    /// prefix-item), which is the order the plan creates its cards in.
     pub offsets: Vec<u32>,
-    /// One entry per scored prefix-item, in TRAINING order (ascending review_th, ties by card then
-    /// position): `(card_index as u64) << 32 | t`, where the prefix predicts review `t` (t >= 1).
-    pub steps: Vec<u64>,
+    /// `n_cards + 1` offsets into `step_t`/`step_rank` (card c spans its scored steps).
+    pub step_offsets: Vec<u32>,
+    /// Each card's scored timesteps, ASCENDING (t >= 1: the prefix is `reviews[off..=off+t]`), so a
+    /// card's longest prefix is its last entry and its prediction count is its length.
+    pub step_t: Vec<u32>,
+    /// For each step (parallel to `step_t`): its position in TRAINING order (ascending review_th,
+    /// ties by card then position) - the index the recency weight is a function of.
+    pub step_rank: Vec<u32>,
 }
 
 /// Input parameters for computing FSRS parameters
@@ -1336,7 +1343,7 @@ pub fn compute_parameters(
         _ => DEFAULT_PARAMETERS.to_vec(),
     };
     let n_prefix = match &card_arena {
-        Some(arena) => arena.steps.len(),
+        Some(arena) => arena.step_t.len(),
         None => train_set.len(),
     };
     if n_prefix < 8 {
@@ -1471,7 +1478,7 @@ pub fn windowed_loss_with_params(
     );
     // batch_size only affects card grouping, not the summed loss; the default is fine.
     let (host, _) =
-        build_host_batches_carded(&train_set, &train_card_ids, config.batch_size, config.max_seq_len);
+        build_host_batches_carded(train_set, &train_card_ids, config.batch_size, config.max_seq_len);
     let w = clip_parameters(params);
     let mut total_loss = 0.0f64;
     let mut total_w = 0.0f64;
@@ -1598,8 +1605,13 @@ fn build_batch_host(chunk: &[WeightedFSRSItem]) -> BatchHost {
 struct CardedPlan {
     cards: Vec<PlanCard>,
     /// Each item's step t | the index of its card's previous item << 32 (u32::MAX = none): each
-    /// card's predictions form a chain from PlanCard::last back to its first item.
+    /// card's predictions form a chain from PlanCard::last back to its first item. EMPTY on the
+    /// arena path, whose steps are card-grouped in the arena itself.
     link: Vec<u64>,
+    /// Per card a `(lo, hi)` pair into the source's card-grouped step lists (2 entries per card, so
+    /// `step_offsets[2 * card]..step_offsets[2 * card + 2]`). Empty on the prefix-items path, which
+    /// walks `link` instead.
+    step_offsets: Vec<u32>,
     order: Vec<usize>,
     /// Each batch = order[first..end].
     bounds: Vec<(usize, usize)>,
@@ -1673,58 +1685,53 @@ impl CardedPlan {
             link.push((card.last as u64) << 32 | (len - 1) as u64);
             card.last = idx as u32;
         }
-        Self::finish(cards, link, items.len(), n_preds, batch_size, max_seq_len)
+        Self::finish(cards, link, Vec::new(), items.len(), n_preds, batch_size, max_seq_len)
     }
 
-    /// The O(N) twin of `new`: builds the SAME plan from the flat arena (no card-id hash index, no
-    /// per-prefix heap access). Cards are created on their first step, so `cards` keeps `new`'s
-    /// order (a card's first scored prefix by review_th), and every other field is derived from the
-    /// same data as `new` derives it.
+    /// The O(N) twin of `new`, and O(cards) rather than O(steps): the arena's steps are already
+    /// card-grouped and ascending in t, so a card's longest prefix is its LAST step and its
+    /// prediction count is its step count. Cards arrive in `new`'s creation order (first scored
+    /// prefix by review_th), so no hash index is needed and `link` is never built.
     fn new_arena(arena: &CardArena, batch_size: usize, max_seq_len: usize) -> Self {
         let n_cards = arena.offsets.len().saturating_sub(1);
-        // Arena card index -> plan card index (u32::MAX = no plan card: no kept step yet).
-        let mut card_of = vec![u32::MAX; n_cards];
-        let mut cards: Vec<PlanCard> = Vec::new();
-        let mut link: Vec<u64> = vec![u64::MAX; arena.steps.len()];
+        let mut cards: Vec<PlanCard> = Vec::with_capacity(n_cards);
+        let mut spans: Vec<u32> = Vec::with_capacity(2 * n_cards);
         let mut n_preds = 0;
-        for (idx, &step) in arena.steps.iter().enumerate() {
-            let c = (step >> 32) as usize;
-            let t = (step & 0xffff_ffff) as usize;
-            let len = t + 1;
-            if len > max_seq_len || c >= n_cards {
+        for c in 0..n_cards {
+            let (lo, hi) = (arena.step_offsets[c], arena.step_offsets[c + 1]);
+            if hi == lo {
                 continue;
             }
-            let ci = match card_of[c] {
-                u32::MAX => {
-                    card_of[c] = cards.len() as u32;
-                    cards.push(PlanCard {
-                        id: c as i64,
-                        full_len: 0,
-                        longest: c as u32,
-                        n_preds: 0,
-                        last: u32::MAX,
-                    });
-                    cards.len() - 1
-                }
-                ci => ci as usize,
+            let last_t = arena.step_t[hi as usize - 1] as usize;
+            // Steps whose prefix would exceed max_seq_len are dropped; t ascends, so they are a
+            // suffix (`new` skips exactly those items).
+            let kept = if last_t < max_seq_len {
+                (hi - lo) as usize
+            } else {
+                arena.step_t[lo as usize..hi as usize]
+                    .partition_point(|&t| (t as usize) < max_seq_len)
             };
-            let card = &mut cards[ci];
-            // >= keeps the LAST longest prefix (max_by_key's tie rule), as in `new`.
-            if len as u32 >= card.full_len {
-                card.full_len = len as u32;
+            if kept == 0 {
+                continue;
             }
-            card.n_preds += 1;
-            n_preds += 1;
-            link[idx] = (card.last as u64) << 32 | t as u64;
-            card.last = idx as u32;
+            spans.extend_from_slice(&[lo, lo + kept as u32]);
+            cards.push(PlanCard {
+                id: c as i64,
+                full_len: last_t.min(max_seq_len - 1) as u32 + 1,
+                longest: c as u32,
+                n_preds: kept as u32,
+                last: u32::MAX,
+            });
+            n_preds += kept;
         }
-        Self::finish(cards, link, arena.steps.len(), n_preds, batch_size, max_seq_len)
+        Self::finish(cards, Vec::new(), spans, arena.step_t.len(), n_preds, batch_size, max_seq_len)
     }
 
     /// Batch the length-sorted cards (`new` and `new_arena` share this tail).
     fn finish(
         cards: Vec<PlanCard>,
         link: Vec<u64>,
+        step_offsets: Vec<u32>,
         n_items: usize,
         n_preds: usize,
         batch_size: usize,
@@ -1757,7 +1764,7 @@ impl CardedPlan {
         if first < order.len() {
             bounds.push((first, order.len()));
         }
-        Self { cards, link, order, bounds, n_items, n_preds }
+        Self { cards, link, step_offsets, order, bounds, n_items, n_preds }
     }
 
     /// Padded column count of batch `b` (a multiple of 8: the SIMD kernels' 8-card groups).
@@ -1765,12 +1772,7 @@ impl CardedPlan {
         (self.bounds[b].1 - self.bounds[b].0).div_ceil(8) * 8
     }
 
-    fn layout<S: CardReviews + ?Sized>(
-        &self,
-        src: &S,
-        b: usize,
-        weight: &impl Fn(usize, f32) -> f32,
-    ) -> BatchHost {
+    fn layout(&self, src: &PlanSource, b: usize, weight: &impl Fn(usize, f32) -> f32) -> BatchHost {
         let (first, end) = self.bounds[b];
         let batch = &self.order[first..end];
         let length = (self.n_items as f32).max(1.0);
@@ -1787,25 +1789,23 @@ impl CardedPlan {
         });
         std::hint::black_box(touch);
         for (c, &ci) in batch.iter().enumerate() {
-            let reviews = src.card_reviews(&self.cards[ci]);
+            let card = &self.cards[ci];
+            let reviews = src.card_reviews(card);
             for (t, r) in reviews.iter().enumerate() {
                 th[t * bsz + c] = r.delta_t.max(0.0);
                 rh[t * bsz + c] = r.rating as f32;
             }
-            // The card's chain, last item first. Two items of one card with the same step (not in
+            // The card's steps, last item first. Two items of one card with the same step (not in
             // real data) share one slot: the later item's weight stays, as in input order.
-            let mut idx = self.cards[ci].last;
-            while idx != u32::MAX {
-                let e = self.link[idx as usize];
-                let t = e as u32 as usize;
+            let span = (self.step_offsets[2 * ci], self.step_offsets[2 * ci + 1]);
+            for (t, idx) in src.steps(card, &self.link, span) {
                 let slot = &mut wts[t * bsz + c];
                 if slot.to_bits() == (-0.0f32).to_bits() {
                     let label = if reviews[t].rating == 1 { 0.0 } else { 1.0 };
-                    *slot = crate::analytic::signed_weight(weight(idx as usize, length), label);
+                    *slot = crate::analytic::signed_weight(weight(idx, length), label);
                 }
-                idx = (e >> 32) as u32;
             }
-            predictions += self.cards[ci].n_preds as usize;
+            predictions += card.n_preds as usize;
         }
         BatchHost {
             seq, bsz, real_batch_size: predictions, th, rh, dts: Vec::new(), lbl: Vec::new(), wts, windowed: true,
@@ -1816,14 +1816,15 @@ impl CardedPlan {
 
 /// All windowed batches on the calling thread (the tuner proxy); returns them and the prefix count.
 fn build_host_batches_carded(
-    items: &[FSRSItem],
+    items: Vec<FSRSItem>,
     card_ids: &[i64],
     batch_size: usize,
     max_seq_len: usize,
 ) -> (Vec<BatchHost>, usize) {
-    let plan = CardedPlan::new(items, card_ids, batch_size, max_seq_len);
+    let plan = CardedPlan::new(&items, card_ids, batch_size, max_seq_len);
     let weight = recency_weight_tuned();
-    ((0..plan.bounds.len()).map(|b| plan.layout(items, b, &weight)).collect(), plan.n_preds)
+    let src = PlanSource::Items(items);
+    ((0..plan.bounds.len()).map(|b| plan.layout(&src, b, &weight)).collect(), plan.n_preds)
 }
 
 /// train()'s batches: already laid out (plain path), or a windowed plan that train()'s second
@@ -1841,26 +1842,55 @@ enum PlanSource {
     Arena(CardArena),
 }
 
-/// Plan card `card`'s review sequence (its longest prefix-item, or its own head in the arena).
-trait CardReviews {
-    fn card_reviews(&self, card: &PlanCard) -> &[FSRSReview];
-}
-
-impl CardReviews for PlanSource {
+impl PlanSource {
+    /// Plan card `card`'s review sequence (its longest prefix-item, or its own head in the arena).
     fn card_reviews(&self, card: &PlanCard) -> &[FSRSReview] {
         match self {
-            PlanSource::Items(items) => items.card_reviews(card),
+            PlanSource::Items(items) => &items[card.longest as usize].reviews,
             PlanSource::Arena(arena) => {
                 let s = arena.offsets[card.longest as usize] as usize;
                 &arena.reviews[s..s + card.full_len as usize]
             }
         }
     }
+
+    /// The card's steps, LAST first, as `(t, weight index)` pairs: a backwards slice read of the
+    /// arena's card-grouped lists, or the prefix-items path's `link` chain.
+    fn steps<'a>(&'a self, card: &PlanCard, link: &'a [u64], span: (u32, u32)) -> Steps<'a> {
+        match self {
+            PlanSource::Items(_) => Steps::Chain { link, idx: card.last },
+            PlanSource::Arena(arena) => {
+                let (lo, hi) = (span.0 as usize, span.1 as usize);
+                Steps::Slice { t: &arena.step_t[lo..hi], rank: &arena.step_rank[lo..hi], pos: hi - lo }
+            }
+        }
+    }
 }
 
-impl CardReviews for [FSRSItem] {
-    fn card_reviews(&self, card: &PlanCard) -> &[FSRSReview] {
-        &self[card.longest as usize].reviews
+/// A card's steps, walked last-first (see `PlanSource::steps`).
+enum Steps<'a> {
+    Chain { link: &'a [u64], idx: u32 },
+    Slice { t: &'a [u32], rank: &'a [u32], pos: usize },
+}
+
+impl Iterator for Steps<'_> {
+    type Item = (usize, usize);
+    fn next(&mut self) -> Option<(usize, usize)> {
+        match self {
+            Steps::Chain { link, idx } => {
+                if *idx == u32::MAX {
+                    return None;
+                }
+                let e = link[*idx as usize];
+                let out = (e as u32 as usize, *idx as usize);
+                *idx = (e >> 32) as u32;
+                Some(out)
+            }
+            Steps::Slice { t, rank, pos } => {
+                *pos = pos.checked_sub(1)?;
+                Some((t[*pos] as usize, rank[*pos] as usize))
+            }
+        }
     }
 }
 
