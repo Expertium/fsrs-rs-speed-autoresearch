@@ -1200,6 +1200,20 @@ pub(crate) struct TrainingConfig {
 
 // ========== ComputeParametersInput ==========
 
+/// One training set in O(N) flat form: each card's full review sequence, plus the list of scored
+/// prefix steps. A prefix-item "of length t+1 for card c" is exactly `reviews[off[c]..=off[c]+t]`,
+/// so nothing has to be materialised per prefix.
+#[derive(Clone, Debug, Default)]
+pub struct CardArena {
+    /// Every card's reviews, concatenated, each card in chronological order.
+    pub reviews: Vec<FSRSReview>,
+    /// `n_cards + 1` offsets into `reviews` (card c spans `offsets[c]..offsets[c + 1]`).
+    pub offsets: Vec<u32>,
+    /// One entry per scored prefix-item, in TRAINING order (ascending review_th, ties by card then
+    /// position): `(card_index as u64) << 32 | t`, where the prefix predicts review `t` (t >= 1).
+    pub steps: Vec<u64>,
+}
+
 /// Input parameters for computing FSRS parameters
 #[derive(Clone, Debug)]
 pub struct ComputeParametersInput {
@@ -1217,6 +1231,13 @@ pub struct ComputeParametersInput {
     /// groups each card's expanding-window prefix-items into the same mini-batch (the O(N) window
     /// path); when `None`, training is unchanged (each prefix-item batched independently).
     pub card_ids: Option<Vec<i64>>,
+    /// O(N) flat form of the SAME training data (`compute_parameters_raw`'s compact input): every
+    /// card's full review sequence concatenated, plus one entry per prefix-item in training order.
+    /// When present, `train_set`/`card_ids` are ignored and the windowed plan is built from this
+    /// instead, so the per-prefix `Vec<FSRSReview>` heap blocks (37,970 of them on a large user,
+    /// each freed individually inside the timed region) never exist. The plan it produces is
+    /// identical, so the trained parameters are bit-for-bit.
+    pub card_arena: Option<CardArena>,
     /// DIAGNOSTIC-ONLY epoch override (default `None` = 8, the shipped count per constraint 4). Set
     /// by the profiling epoch-buyback sweep (`profiling/epoch_sweep.py`) to measure accuracy-vs-epochs;
     /// the shipped Python path never sets it, so production training stays at 8 epochs.
@@ -1236,6 +1257,7 @@ impl Default for ComputeParametersInput {
             enable_sched_penalties: false,
             num_relearning_steps: None,
             card_ids: None,
+            card_arena: None,
             num_epochs: None,
             init_w: None,
         }
@@ -1271,6 +1293,7 @@ pub fn compute_parameters(
         enable_sched_penalties,
         num_relearning_steps,
         card_ids,
+        card_arena,
         num_epochs,
         init_w,
         ..
@@ -1285,6 +1308,8 @@ pub fn compute_parameters(
     // The windowed builder clamps delta_t itself for the only reviews it reads (each card's longest
     // prefix), so the O(sum of prefix lengths) normalize pass is needed only by the outlier filter
     // and the plain (no card ids) path.
+    // The O(N) arena is already in training order and carries its own card labels.
+    let card_ids = if card_arena.is_some() { None } else { card_ids };
     let train_set = if card_ids.is_none() || outlier_filter_enabled() {
         normalize_training_set(train_set)
     } else {
@@ -1310,11 +1335,15 @@ pub fn compute_parameters(
         Some(w) if !w.is_empty() => w.clone(),
         _ => DEFAULT_PARAMETERS.to_vec(),
     };
-    if train_set.len() < 8 {
+    let n_prefix = match &card_arena {
+        Some(arena) => arena.steps.len(),
+        None => train_set.len(),
+    };
+    if n_prefix < 8 {
         finish_progress();
         return Ok(initialized_parameters);
     }
-    if train_set.len() < 64 {
+    if n_prefix < 64 {
         finish_progress();
         return Ok(initialized_parameters);
     }
@@ -1358,14 +1387,21 @@ pub fn compute_parameters(
     // The windowed path only PLANS the batches here and hands the plan plus the prefix-items to
     // train(), whose second thread lays the batches out (in the order training uses them) and then
     // frees the items (one heap block each, ~10% of a large user's time) while this one trains.
-    let (batches, total_size) = match train_card_ids {
-        Some(train_card_ids) => {
+    let (batches, total_size) = match (card_arena, train_card_ids) {
+        (Some(arena), _) => {
+            let plan = CardedPlan::new_arena(&arena, config.batch_size, config.max_seq_len);
+            let total_size = plan.n_preds;
+            (TrainBatches::Planned(plan, PlanSource::Arena(arena)), total_size)
+        }
+        (None, Some(train_card_ids)) => {
             let plan =
                 CardedPlan::new(&train_set, &train_card_ids, config.batch_size, config.max_seq_len);
             let total_size = plan.n_preds;
-            (TrainBatches::Planned(plan, train_set, train_card_ids), total_size)
+            // Only `new` needs the ids; the layout never reads them.
+            drop(train_card_ids);
+            (TrainBatches::Planned(plan, PlanSource::Items(train_set)), total_size)
         }
-        None => {
+        (None, None) => {
             let mut weighted_train_set = recency_weighted_fsrs_items_tuned(train_set);
             weighted_train_set.retain(|item| item.item.reviews.len() <= config.max_seq_len);
             let total_size = weighted_train_set.len();
@@ -1637,6 +1673,63 @@ impl CardedPlan {
             link.push((card.last as u64) << 32 | (len - 1) as u64);
             card.last = idx as u32;
         }
+        Self::finish(cards, link, items.len(), n_preds, batch_size, max_seq_len)
+    }
+
+    /// The O(N) twin of `new`: builds the SAME plan from the flat arena (no card-id hash index, no
+    /// per-prefix heap access). Cards are created on their first step, so `cards` keeps `new`'s
+    /// order (a card's first scored prefix by review_th), and every other field is derived from the
+    /// same data as `new` derives it.
+    fn new_arena(arena: &CardArena, batch_size: usize, max_seq_len: usize) -> Self {
+        let n_cards = arena.offsets.len().saturating_sub(1);
+        // Arena card index -> plan card index (u32::MAX = no plan card: no kept step yet).
+        let mut card_of = vec![u32::MAX; n_cards];
+        let mut cards: Vec<PlanCard> = Vec::new();
+        let mut link: Vec<u64> = vec![u64::MAX; arena.steps.len()];
+        let mut n_preds = 0;
+        for (idx, &step) in arena.steps.iter().enumerate() {
+            let c = (step >> 32) as usize;
+            let t = (step & 0xffff_ffff) as usize;
+            let len = t + 1;
+            if len > max_seq_len || c >= n_cards {
+                continue;
+            }
+            let ci = match card_of[c] {
+                u32::MAX => {
+                    card_of[c] = cards.len() as u32;
+                    cards.push(PlanCard {
+                        id: c as i64,
+                        full_len: 0,
+                        longest: c as u32,
+                        n_preds: 0,
+                        last: u32::MAX,
+                    });
+                    cards.len() - 1
+                }
+                ci => ci as usize,
+            };
+            let card = &mut cards[ci];
+            // >= keeps the LAST longest prefix (max_by_key's tie rule), as in `new`.
+            if len as u32 >= card.full_len {
+                card.full_len = len as u32;
+            }
+            card.n_preds += 1;
+            n_preds += 1;
+            link[idx] = (card.last as u64) << 32 | t as u64;
+            card.last = idx as u32;
+        }
+        Self::finish(cards, link, arena.steps.len(), n_preds, batch_size, max_seq_len)
+    }
+
+    /// Batch the length-sorted cards (`new` and `new_arena` share this tail).
+    fn finish(
+        cards: Vec<PlanCard>,
+        link: Vec<u64>,
+        n_items: usize,
+        n_preds: usize,
+        batch_size: usize,
+        max_seq_len: usize,
+    ) -> Self {
         // Order the cards by full length, each length's cards in card order (their first
         // prediction's input order): a stable counting sort by full length (<= max_seq_len).
         let mut at = vec![0usize; max_seq_len + 2];
@@ -1664,7 +1757,7 @@ impl CardedPlan {
         if first < order.len() {
             bounds.push((first, order.len()));
         }
-        Self { cards, link, order, bounds, n_items: items.len(), n_preds }
+        Self { cards, link, order, bounds, n_items, n_preds }
     }
 
     /// Padded column count of batch `b` (a multiple of 8: the SIMD kernels' 8-card groups).
@@ -1672,7 +1765,12 @@ impl CardedPlan {
         (self.bounds[b].1 - self.bounds[b].0).div_ceil(8) * 8
     }
 
-    fn layout(&self, items: &[FSRSItem], b: usize, weight: &impl Fn(usize, f32) -> f32) -> BatchHost {
+    fn layout<S: CardReviews + ?Sized>(
+        &self,
+        src: &S,
+        b: usize,
+        weight: &impl Fn(usize, f32) -> f32,
+    ) -> BatchHost {
         let (first, end) = self.bounds[b];
         let batch = &self.order[first..end];
         let length = (self.n_items as f32).max(1.0);
@@ -1685,11 +1783,11 @@ impl CardedPlan {
         let mut predictions = 0;
         // One independent load from each card's review buffer first (the cache misses overlap).
         let touch = batch.iter().fold(0u32, |a, &ci| {
-            a ^ items[self.cards[ci].longest as usize].reviews.first().map_or(0, |r| r.rating)
+            a ^ src.card_reviews(&self.cards[ci]).first().map_or(0, |r| r.rating)
         });
         std::hint::black_box(touch);
         for (c, &ci) in batch.iter().enumerate() {
-            let reviews = &items[self.cards[ci].longest as usize].reviews;
+            let reviews = src.card_reviews(&self.cards[ci]);
             for (t, r) in reviews.iter().enumerate() {
                 th[t * bsz + c] = r.delta_t.max(0.0);
                 rh[t * bsz + c] = r.rating as f32;
@@ -1732,7 +1830,38 @@ fn build_host_batches_carded(
 /// thread lays out (it owns the prefix-items and frees them afterwards).
 enum TrainBatches {
     Built(Vec<BatchHost>),
-    Planned(CardedPlan, Vec<FSRSItem>, Vec<i64>),
+    Planned(CardedPlan, PlanSource),
+}
+
+/// Where a windowed plan's per-card review sequences come from.
+enum PlanSource {
+    /// The prefix-items of the plain path; the helper thread frees them once they are laid out.
+    Items(Vec<FSRSItem>),
+    /// The O(N) flat arena: a few large buffers, freed in one step.
+    Arena(CardArena),
+}
+
+/// Plan card `card`'s review sequence (its longest prefix-item, or its own head in the arena).
+trait CardReviews {
+    fn card_reviews(&self, card: &PlanCard) -> &[FSRSReview];
+}
+
+impl CardReviews for PlanSource {
+    fn card_reviews(&self, card: &PlanCard) -> &[FSRSReview] {
+        match self {
+            PlanSource::Items(items) => items.card_reviews(card),
+            PlanSource::Arena(arena) => {
+                let s = arena.offsets[card.longest as usize] as usize;
+                &arena.reviews[s..s + card.full_len as usize]
+            }
+        }
+    }
+}
+
+impl CardReviews for [FSRSItem] {
+    fn card_reviews(&self, card: &PlanCard) -> &[FSRSReview] {
+        &self[card.longest as usize].reviews
+    }
 }
 
 /// Build the per-batch host arrays of the plain path (no card ids: the benchmark()/evaluate()
@@ -1767,8 +1896,8 @@ struct GradShared<'a> {
 
 const JOB_STOP: u64 = u64::MAX;
 
-/// The windowed plan, the prefix-items and their card ids, handed from the main thread to the helper.
-type Planned = Mutex<Option<(CardedPlan, Vec<FSRSItem>, Vec<i64>)>>;
+/// The windowed plan and its review source, handed from the main thread to the helper.
+type Planned = Mutex<Option<(CardedPlan, PlanSource)>>;
 
 /// A thread's reusable per-step cache slots for the 8-lane and the 4-lane kernels.
 type Caches = (Vec<crate::analytic::Step8>, Vec<crate::analytic::k4::Step8>);
@@ -1830,12 +1959,16 @@ impl GradShared<'_> {
     /// the prefix-items, then help with every published job. It takes the plan and the items once
     /// the main thread has laid out its lead batches (it holds the lock until then).
     fn helper(&self, planned: &Planned, first_order: &[usize], weight: impl Fn(usize, f32) -> f32) {
-        let (plan, items, card_ids) = planned.lock().unwrap().take().expect("the plan");
+        let (plan, src) = planned.lock().unwrap().take().expect("the plan");
         for &b in first_order {
-            let _ = self.host[b].set(plan.layout(&items, b, &weight));
+            let _ = self.host[b].set(plan.layout(&src, b, &weight));
         }
-        drop((plan, card_ids));
-        *self.trash.lock().unwrap() = items;
+        match src {
+            // Hand the prefix-items to the trash so a waiting thread can free them in its idle time.
+            PlanSource::Items(items) => *self.trash.lock().unwrap() = items,
+            // The arena is a handful of large buffers: one free each, right here.
+            PlanSource::Arena(_) => {}
+        }
         let mut caches = (Vec::new(), Vec::new());
         let mut seen = 0u32;
         loop {
@@ -1964,7 +2097,7 @@ fn train<B: AutodiffBackend>(
             }
             None
         }
-        TrainBatches::Planned(plan, items, card_ids) => Some(Mutex::new(Some((plan, items, card_ids)))),
+        TrainBatches::Planned(plan, src) => Some(Mutex::new(Some((plan, src)))),
     };
     let mut caches = (Vec::new(), Vec::new());
     let mut seq = 0u32;
@@ -1977,9 +2110,9 @@ fn train<B: AutodiffBackend>(
         let guard = planned.lock().unwrap();
         let (shared, rest) = (&shared, &first_order[lead..]);
         scope.spawn(move || shared.helper(planned, rest, weight));
-        let (plan, items, _) = guard.as_ref().expect("the plan");
+        let (plan, src) = guard.as_ref().expect("the plan");
         for &b in &first_order[..lead] {
-            let _ = train_host[b].set(plan.layout(items, b, &weight));
+            let _ = train_host[b].set(plan.layout(src, b, &weight));
         }
         drop(guard);
     }

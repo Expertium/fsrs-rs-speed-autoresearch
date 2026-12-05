@@ -11,6 +11,6 @@ pub use error::{FSRSError, Result};
 pub use inference::{DEFAULT_PARAMETERS, ItemProgress, MemoryState, ModelEvaluation};
 pub use model::FSRS;
 pub use training::{
-    CombinedProgressState, ComputeParametersInput, benchmark, compute_parameters,
+    CardArena, CombinedProgressState, ComputeParametersInput, benchmark, compute_parameters,
     windowed_loss_with_params,
 };

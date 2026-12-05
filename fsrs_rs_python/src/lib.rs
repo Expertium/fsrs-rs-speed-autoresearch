@@ -44,6 +44,43 @@ fn reconstruct_raw_items(
     scored.into_iter().map(|(_, item, cid)| (item, cid)).unzip()
 }
 
+/// Build the O(N) flat `fsrs::CardArena` from the same per-card flat arrays `reconstruct_raw_items`
+/// reads. The step list is `(card << 32) | t` per scored prefix, in the identical order (insertion
+/// order = card asc, position asc; then a stable sort by review_th).
+fn build_raw_arena(
+    deltas: &[f32],
+    ratings: &[u32],
+    review_ths: &[i64],
+    card_offsets: &[usize],
+) -> fsrs::CardArena {
+    let n_cards = card_offsets.len().saturating_sub(1);
+    let mut reviews: Vec<fsrs::FSRSReview> = Vec::with_capacity(*card_offsets.last().unwrap_or(&0));
+    let mut offsets: Vec<u32> = Vec::with_capacity(n_cards + 1);
+    let mut steps: Vec<(i64, u64)> = Vec::new();
+    for c in 0..n_cards {
+        let (s, e) = (card_offsets[c], card_offsets[c + 1]);
+        offsets.push(reviews.len() as u32);
+        reviews.extend((s..e).map(|i| fsrs::FSRSReview {
+            rating: ratings[i],
+            delta_t: deltas[i],
+        }));
+        // A prefix of length t+1 scores review t (1..k-1) iff that review survived scoring; the
+        // sentinel-0 reviews are history only.
+        steps.extend(
+            (1..e - s)
+                .filter(|&t| review_ths[s + t] != 0)
+                .map(|t| (review_ths[s + t], (c as u64) << 32 | t as u64)),
+        );
+    }
+    offsets.push(reviews.len() as u32);
+    steps.sort_by_key(|x| x.0);
+    fsrs::CardArena {
+        reviews,
+        offsets,
+        steps: steps.into_iter().map(|x| x.1).collect(),
+    }
+}
+
 #[pyclass(module = "fsrs_rs_python")]
 #[derive(Debug)]
 pub struct FSRS(Mutex<fsrs::FSRS>);
@@ -76,6 +113,7 @@ impl FSRS {
             enable_sched_penalties: false,
             num_relearning_steps: None,
             card_ids,
+            card_arena: None,
             num_epochs,
             init_w: None,
         };
@@ -122,15 +160,15 @@ impl FSRS {
         num_epochs: Option<usize>,
         init_w: Option<Vec<f32>>,
     ) -> (Vec<f32>, f64) {
-        let (train_set, card_ids) =
-            reconstruct_raw_items(&deltas, &ratings, &review_ths, &card_offsets);
+        let arena = build_raw_arena(&deltas, &ratings, &review_ths, &card_offsets);
         let input = ComputeParametersInput {
-            train_set,
+            train_set: Vec::new(),
             progress: None,
             enable_short_term: true,
             enable_sched_penalties: false,
             num_relearning_steps: None,
-            card_ids: Some(card_ids),
+            card_ids: None,
+            card_arena: Some(arena),
             num_epochs,
             init_w,
         };
@@ -244,6 +282,7 @@ impl FSRS {
             enable_sched_penalties: false,
             num_relearning_steps: None,
             card_ids: None,
+            card_arena: None,
             num_epochs: None,
             init_w: None,
         })
@@ -262,6 +301,7 @@ impl FSRS {
             enable_sched_penalties: false,
             num_relearning_steps: None,
             card_ids: None,
+            card_arena: None,
             num_epochs: None,
             init_w: None,
         };
