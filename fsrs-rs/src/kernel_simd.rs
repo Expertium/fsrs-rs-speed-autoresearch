@@ -93,7 +93,7 @@ pub(super) fn ln8<const FAST: bool>(x: F) -> F {
 /// by log2(e)), without ln8's e * ln2 multiply. The recurrence keeps its logs in base 2: they only
 /// feed 2^x (exp2_8_in_range) and weight gradients (finish_gw applies the ln2 once per group).
 #[inline(always)]
-pub(super) fn log2_8(x: F) -> F {
+pub(super) fn log2_8<const FAST: bool>(x: F) -> F {
     let bits: I = bytemuck::cast(x);
     let e: I = (bits >> 23) - I::splat(127);
     let mant_bits: I = (bits & I::splat(0x007f_ffff)) | I::splat(127 << 23);
@@ -102,7 +102,11 @@ pub(super) fn log2_8(x: F) -> F {
     let t = (m - one) / (m + one);
     let t2 = t * t;
     let c = |v: f32| F::splat(v);
-    let poly = c(2.0 * LOG2E) * t * (c(1.0000073389) + t2 * (c(0.332179529507) + t2 * c(0.226577770996)));
+    let poly = if FAST {
+        c(2.0 * LOG2E) * t * (c(0.999650356749) + t2 * c(0.357486937559))
+    } else {
+        c(2.0 * LOG2E) * t * (c(1.0000073389) + t2 * (c(0.332179529507) + t2 * c(0.226577770996)))
+    };
     e.round_float() + poly
 }
 
@@ -180,7 +184,7 @@ pub(super) fn curve8_fwd_into<const FAST: bool>(
     c.q2 = q2;
     let b2 = q2 + k(1.0);
     c.b2 = b2;
-    let ln_b2 = log2_8(b2);
+    let ln_b2 = log2_8::<FAST>(b2);
     c.ln_b2 = ln_b2;
     let r2 = exp2_8_in_range::<FAST>(F::splat(wc.decay2) * ln_b2);
     c.r2 = r2;
@@ -203,7 +207,7 @@ pub(super) fn curve8_fwd_into<const FAST: bool>(
     c.factor1 = factor1;
     let b1 = a * factor1 + k(1.0);
     c.b1 = b1;
-    let ln_b1 = log2_8(b1);
+    let ln_b1 = log2_8::<FAST>(b1);
     c.ln_b1 = ln_b1;
     let r1 = exp2_8_in_range::<FAST>(decay1 * ln_b1);
     c.r1 = r1;
@@ -367,7 +371,7 @@ pub(super) fn stab8_fwd_into<const FAST: bool>(
     if !full {
         return ls_sinc;
     }
-    let ln_ls1 = log2_8(last_s + one);
+    let ln_ls1 = log2_8::<FAST>(last_s + one);
     c.ln_ls1 = ln_ls1;
     let qbase = exp2_8_in_range::<FAST>(sp(start + 4) * ln_ls1); // (last_s+1)^fail_s_exp[start+4]
     c.qbase = qbase;
@@ -552,8 +556,8 @@ pub(crate) fn batch_loss_simd(
                 let s_c = clamp8(s, S_MIN, S_MAX);
                 let d_c = clamp8(d, D_MIN, D_MAX);
                 let sf_c = clamp8(sf, S_MIN, S_MAX);
-                let ln_s = log2_8(s_c);
-                let ln_sf = log2_8(sf_c);
+                let ln_s = log2_8::<false>(s_c);
+                let ln_sf = log2_8::<false>(sf_c);
                 let curve = curve8_fwd::<false>(w, dt, s_c, sf_c, d_c, &wc, ln_s, ln_sf);
                 let rr = curve.out;
                 let scratch = &mut Stab8::default();
@@ -571,7 +575,7 @@ pub(crate) fn batch_loss_simd(
         }
         let dts = load8(delta_ts, c0);
         let r = clamp8(
-            curve8_fwd::<false>(w, dts, s, sf, d, &wc, log2_8(s), log2_8(sf)).out,
+            curve8_fwd::<false>(w, dts, s, sf, d, &wc, log2_8::<false>(s), log2_8::<false>(sf)).out,
             MIN_R,
             MAX_R,
         );
@@ -711,8 +715,8 @@ pub(super) fn step8_fwd_into<const FAST: bool, const PAD: bool>(
         nsf_live, fast_wins, lapse: c_lapse,
     } = slot;
     (*c_s0, *c_d0, *c_sf0, *c_rating) = (last_s, last_d, last_sf, rating);
-    let ln_last_s = log2_8(last_s);
-    let ln_last_sf = log2_8(last_sf);
+    let ln_last_s = log2_8::<FAST>(last_s);
+    let ln_last_sf = log2_8::<FAST>(last_sf);
     // r1 = short component recall — drives the short-trace update (iter-71)
     let (r, r1) = curve8_fwd_into::<FAST>(w, dt_raw, last_s, last_sf, last_d, wc, ln_last_s, ln_last_sf, curve);
     if last {
@@ -865,8 +869,8 @@ pub(super) fn loss_and_grad_range_simd(
         let dts = load8(delta_ts, c0);
         let lbl = load8(labels, c0);
         let wt = load8(weights, c0);
-        let ln_s = log2_8(s);
-        let ln_sf = log2_8(sf);
+        let ln_s = log2_8::<false>(s);
+        let ln_sf = log2_8::<false>(sf);
         let fc = curve8_fwd::<false>(w, dts, s, sf, d, &wc, ln_s, ln_sf);
         let r_raw = fc.out;
         let r = clamp8(r_raw, MIN_R, MAX_R);
@@ -1001,12 +1005,12 @@ pub(crate) fn card_group_grad(
         caches.push(Step8::default());
     }
     let caches = &mut caches[..n_steps];
-    let ((mut s, mut d, mut sf), first) = first8_fwd::<false>(w, load8(r_hist, c0));
+    let ((mut s, mut d, mut sf), first) = first8_fwd::<true>(w, load8(r_hist, c0));
     // The steps walk the rows of the [seq, batch] arrays (so no per-step bounds checks).
     let rows = |a| steps_rows(a, batch, n_steps);
     for (t, ((slot, th), rh)) in caches.iter_mut().zip(rows(t_hist)).zip(rows(r_hist)).enumerate() {
         let last = t + 1 == n_steps;
-        (s, d, sf) = step8_fwd_into::<false, false>(w, load8(th, c0), load8(rh, c0), (s, d, sf), wc, slot, last);
+        (s, d, sf) = step8_fwd_into::<true, false>(w, load8(th, c0), load8(rh, c0), (s, d, sf), wc, slot, last);
     }
     // Reverse pass, from the final state's adjoint 0 (at the last step only its curve's loss counts).
     let mut gw_g = [z; 34];
@@ -1093,7 +1097,7 @@ pub(crate) fn card_loss_simd(
                 clamp8(
                     curve8_fwd::<false>(
                         w, dt.fast_max(z), ls, lsf, ld, &wc,
-                        log2_8(ls), log2_8(lsf),
+                        log2_8::<false>(ls), log2_8::<false>(lsf),
                     )
                     .out,
                     MIN_R, MAX_R,

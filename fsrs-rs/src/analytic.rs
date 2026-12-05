@@ -875,14 +875,16 @@ mod tests {
 
     #[test]
     fn simd_window_grad_matches_scalar_window() {
-        // The f32x8 windowed kernel vs the scalar windowed oracle (same algorithm). The windowed path
-        // now runs the ACCURATE minimax (exp8 deg-3, rel err 7.5e-5; ln8 deg-2, abs 4.9e-6 — iter23's
-        // cruder windowed trade was reverted 2026-06-04) plus the s32·ex33 / pp·rexp exp-fusions
-        // (iter24); the scalar oracle uses exact libm and the un-fused form. So the SIMD-vs-libm
-        // gradient rel-L2 sits a few e-3, DOMINATED by f32-vs-f64 + the fusion (not a backward bug).
-        // Backward CORRECTNESS is anchored by grad_matches_fd (finite-diff) + window_grad_equals_
-        // sum_of_prefix_grads (the regrouping identity); this oracle is only a gross-bug guard, so its
-        // tolerance reflects the windowed minimax. batch%8==0; mixed card lengths + a deliberately-
+        // The f32x8 windowed kernel vs the scalar windowed oracle (same algorithm). The TRAINING
+        // windowed kernel runs the FAST minimax (exp2 deg-2, rel 1.7e-3; log2 deg-1, abs 2.3e-4 in
+        // ln — iter 61b, on top of the accurate exp8 deg-3 / ln8 deg-2 it had from the iter23
+        // revert) plus the s32·ex33 / pp·rexp exp-fusions (iter24); the validation and the O(N²)
+        // paths keep the accurate polynomials. The scalar oracle uses exact libm and the un-fused
+        // form. So the SIMD-vs-libm gradient rel-L2 sits in the e-3 range, DOMINATED by f32-vs-f64,
+        // the FAST polynomials and the fusion (not a backward bug). Backward CORRECTNESS is anchored
+        // by grad_matches_fd (finite-diff) + window_grad_equals_sum_of_prefix_grads (the regrouping
+        // identity); this oracle is only a gross-bug guard, so its tolerance reflects the FAST
+        // windowed minimax. batch%8==0; mixed card lengths + a deliberately-
         // filtered middle prefix (wts==0 at t==2 for some cards) so the state updates but emits no grad.
         let w: Vec<f32> = crate::DEFAULT_PARAMETERS.to_vec();
         let (batch, seq) = (8usize, 7usize);

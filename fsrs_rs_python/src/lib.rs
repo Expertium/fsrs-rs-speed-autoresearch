@@ -44,6 +44,64 @@ fn reconstruct_raw_items(
     scored.into_iter().map(|(_, item, cid)| (item, cid)).unzip()
 }
 
+/// Build the O(N) flat `fsrs::CardArena` from the same per-card flat arrays `reconstruct_raw_items`
+/// reads. Cards are emitted in ascending order of their first scored step's review_th (the order the
+/// plan creates its cards in), each card's steps ascending in t, and every step carries its position
+/// in the review_th-sorted training order (the recency-weight index).
+fn build_raw_arena(
+    deltas: &[f32],
+    ratings: &[u32],
+    review_ths: &[i64],
+    card_offsets: &[usize],
+) -> fsrs::CardArena {
+    let n_cards = card_offsets.len().saturating_sub(1);
+    // Each card's scored steps: a prefix of length t+1 scores review t (1..k-1) iff that review
+    // survived scoring; the sentinel-0 reviews are history only. Ascending in t.
+    let steps: Vec<Vec<(u32, i64)>> = (0..n_cards)
+        .map(|c| {
+            let (s, e) = (card_offsets[c], card_offsets[c + 1]);
+            (1..e - s)
+                .filter(|&t| review_ths[s + t] != 0)
+                .map(|t| (t as u32, review_ths[s + t]))
+                .collect()
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..n_cards).filter(|&c| !steps[c].is_empty()).collect();
+    order.sort_by_key(|&c| steps[c][0].1);
+    let n_steps: usize = steps.iter().map(Vec::len).sum();
+    let mut reviews: Vec<fsrs::FSRSReview> = Vec::with_capacity(*card_offsets.last().unwrap_or(&0));
+    let mut offsets: Vec<u32> = Vec::with_capacity(order.len() + 1);
+    let mut step_offsets: Vec<u32> = Vec::with_capacity(order.len() + 1);
+    let mut step_t: Vec<u32> = Vec::with_capacity(n_steps);
+    let mut base = vec![0u32; n_cards];
+    let mut ranked: Vec<(i64, u32, u32)> = Vec::with_capacity(n_steps);
+    for &c in &order {
+        let (s, e) = (card_offsets[c], card_offsets[c + 1]);
+        offsets.push(reviews.len() as u32);
+        reviews.extend((s..e).map(|i| fsrs::FSRSReview {
+            rating: ratings[i],
+            delta_t: deltas[i],
+        }));
+        step_offsets.push(step_t.len() as u32);
+        base[c] = step_t.len() as u32;
+        for (k, &(t, th)) in steps[c].iter().enumerate() {
+            step_t.push(t);
+            ranked.push((th, c as u32, k as u32));
+        }
+    }
+    offsets.push(reviews.len() as u32);
+    step_offsets.push(step_t.len() as u32);
+    // Training order = ascending review_th, ties by card index then position - the stable
+    // (card, position) insertion order `reconstruct_raw_items` sorts by, so a tied review_th lands
+    // in the same rank. Scatter each step's rank into its card-grouped slot.
+    ranked.sort();
+    let mut step_rank = vec![0u32; n_steps];
+    for (rank, &(_, c, k)) in ranked.iter().enumerate() {
+        step_rank[(base[c as usize] + k) as usize] = rank as u32;
+    }
+    fsrs::CardArena { reviews, offsets, step_offsets, step_t, step_rank }
+}
+
 #[pyclass(module = "fsrs_rs_python")]
 #[derive(Debug)]
 pub struct FSRS(Mutex<fsrs::FSRS>);
@@ -76,6 +134,7 @@ impl FSRS {
             enable_sched_penalties: false,
             num_relearning_steps: None,
             card_ids,
+            card_arena: None,
             num_epochs,
             init_w: None,
         };
@@ -122,15 +181,15 @@ impl FSRS {
         num_epochs: Option<usize>,
         init_w: Option<Vec<f32>>,
     ) -> (Vec<f32>, f64) {
-        let (train_set, card_ids) =
-            reconstruct_raw_items(&deltas, &ratings, &review_ths, &card_offsets);
+        let arena = build_raw_arena(&deltas, &ratings, &review_ths, &card_offsets);
         let input = ComputeParametersInput {
-            train_set,
+            train_set: Vec::new(),
             progress: None,
             enable_short_term: true,
             enable_sched_penalties: false,
             num_relearning_steps: None,
-            card_ids: Some(card_ids),
+            card_ids: None,
+            card_arena: Some(arena),
             num_epochs,
             init_w,
         };
@@ -244,6 +303,7 @@ impl FSRS {
             enable_sched_penalties: false,
             num_relearning_steps: None,
             card_ids: None,
+            card_arena: None,
             num_epochs: None,
             init_w: None,
         })
@@ -262,6 +322,7 @@ impl FSRS {
             enable_sched_penalties: false,
             num_relearning_steps: None,
             card_ids: None,
+            card_arena: None,
             num_epochs: None,
             init_w: None,
         };

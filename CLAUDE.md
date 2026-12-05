@@ -1,6 +1,6 @@
-# FSRS-rs speed autoresearch
+# FSRS-rs speed optimization research
 
-You are the autoresearcher. Your job is to make FSRS parameter optimization **faster** (FSRS-7 in this fork for Phases 1–2; **FSRS-6 in the upstream repo for the current Phase 3**), so real Anki users spend less time staring at the optimizer's progress bar and more time doing reviews. Making the number go down only counts if it actually helps users:
+The project studies ways to make FSRS parameter optimization **faster** (FSRS-7 in this fork for Phases 1–2; FSRS-6 in the upstream repo for Phase 3), so real Anki users spend less time waiting for optimization and more time doing reviews. A speedup only counts if it actually helps users:
 
 - A speedup that only works on AVX-512 CPUs and Void Linux doesn't count.
 - A speedup that makes FSRS less accurate doesn't count (that's what the correctness bars are for).
@@ -196,7 +196,7 @@ Keep a `.jsonl` log and a human-readable `.md`. Each entry records:
 - **Caveat — the product is upward-biased:** you accept only when a noisy `speed_ratio` clears 1.05, so accepted ratios are selected high (winner's curse) and the ~1–2% paired noise compounds. **Anchor it** — every ~10–20 iters, re-measure the current champion vs the iter-0 baseline back-to-back in one session and plot that as a point: a direct, unbiased cumulative speedup whose gap to the product line is the accumulated bias. The final **1000-user** re-validation (see *Champion & compounding*) is the official total.
 - **Regenerate the plot EVERY iteration.** Right after `log_history.py add`, run **`python plot_history.py`** and `git add result/history_plot.png result/history_plot_log.png` into that iteration's commit (linear and log-y versions, Andrew 2026-09-28). `README.md` embeds `result/history_plot.png`, so it must always show the latest iter. `plot_history.py` is Andrew-owned tooling — **run it, don't edit its code** unless he asks; if `git status` shows `plot_history.py` modified (his pending cosmetic edits), commit it alongside the plot so the committed script reproduces the committed plot.
 
-**Compaction:** run `/compact` every 5 iterations, unconditionally (regardless of how many were accepted vs rejected) — over a 150–300-iteration campaign this keeps the context window fresh so per-iteration reasoning doesn't degrade. The history `.jsonl`/`.md` above is the durable record across compactions, so nothing important is lost.
+**Session continuity:** every 5 iterations, regardless of acceptance or rejection, update the durable history and leave a concise summary of the current champion, recent results, and next experiments. This helps maintain consistent reasoning across long sessions.
 
 ## Notes
 

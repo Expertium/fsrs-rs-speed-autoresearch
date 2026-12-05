@@ -63,6 +63,9 @@ Accept metric: **median per-user speed_ratio ≥ 1.05** (constraint 12) AND **sp
 | 56 | 6 | 6 | 1.054 | 11364 | 11456 | 1.008 | 1.020 | ✓ | accepted | iter55 stack plus plan step stored in first pass, labels from signed-weight sign bits |
 | 57 | 6 | 6 | 1.032 | 11456 | 11441 | 0.999 | 0.997 | ✓ | rejected | plan per-card chains, helper spawned first, backward-only forward values cached |
 | 58 | 6 | 6 | 1.059 | 11456 | 11390 | 0.994 | 0.986 | ✓ | accepted | iter57 stack plus cards ordered by first appearance, halves-first gradient lane sums |
+| 59 | 6 | 6 | 1.006 | 11390 | 11390 | 1.000 | 1.000 | ✓ | rejected | Merge the mutually exclusive post-lapse exp2s (bit-for-bit, +0.65%) |
+| 60 | 6 | 5 | 1.062 | 11390 | 11599 | 1.018 | 1.046 | ✓ | accepted | O(N) flat arena input: one review buffer instead of 37,970 per-prefix heap blocks |
+| 61 | 5 | 5 | 1.052 | 11599 | 11685 | 1.007 | 1.019 | ✓ | accepted | Card-grouped arena steps (O(cards) plan) plus the FAST degree-2/degree-1 transcendentals in the training forward |
 
-**Cumulative speed_ratio (product of accepted): ×417.291** — upward-biased (winner's curse); anchor periodically vs iter-0 baseline.
+**Cumulative speed_ratio (product of accepted): ×466.252** — upward-biased (winner's curse); anchor periodically vs iter-0 baseline.
 
