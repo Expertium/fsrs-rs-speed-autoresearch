@@ -1221,6 +1221,28 @@ pub struct CardArena {
     pub step_rank: Vec<u32>,
 }
 
+/// Expand an arena back into the prefix items (and synthetic card ids) the item path would have been
+/// given: one item per scored step, in training order. Only the diagnostic FSRS_OUTLIER_FILTER path
+/// needs it (see `compute_parameters`), and `step_rank` makes the order exact.
+fn arena_prefix_items(arena: &CardArena) -> (Vec<FSRSItem>, Vec<i64>) {
+    let n_cards = arena.offsets.len().saturating_sub(1);
+    let mut items: Vec<(u32, FSRSItem, i64)> = Vec::with_capacity(arena.step_t.len());
+    for c in 0..n_cards {
+        let off = arena.offsets[c] as usize;
+        let (lo, hi) = (arena.step_offsets[c] as usize, arena.step_offsets[c + 1] as usize);
+        for i in lo..hi {
+            let t = arena.step_t[i] as usize;
+            items.push((
+                arena.step_rank[i],
+                FSRSItem { reviews: arena.reviews[off..=off + t].to_vec() },
+                c as i64,
+            ));
+        }
+    }
+    items.sort_by_key(|x| x.0);
+    items.into_iter().map(|(_, item, cid)| (item, cid)).unzip()
+}
+
 /// Input parameters for computing FSRS parameters
 #[derive(Clone, Debug)]
 pub struct ComputeParametersInput {
@@ -1315,10 +1337,16 @@ pub fn compute_parameters(
     // The windowed builder clamps delta_t itself for the only reviews it reads (each card's longest
     // prefix), so the O(sum of prefix lengths) normalize pass is needed only by the outlier filter
     // and the plain (no card ids) path.
-    // The O(N) arena is already in training order and carries its own card labels. (It also skips
-    // the FSRS_OUTLIER_FILTER pass below, which only the prefix-item path applies: the filter is a
-    // diagnostic, off by default, and materialising items would defeat the point of the arena.)
-    let card_ids = if card_arena.is_some() { None } else { card_ids };
+    // The diagnostic FSRS_OUTLIER_FILTER pass only exists on the prefix-item path, so with it on
+    // the arena is expanded back into the same prefix items: the setting keeps its documented
+    // effect, and the arena's point (no per-prefix heap blocks) is irrelevant to a diagnostic run.
+    let (train_set, card_ids, card_arena) = match (outlier_filter_enabled(), card_arena) {
+        (true, Some(arena)) => {
+            let (items, ids) = arena_prefix_items(&arena);
+            (items, Some(ids), None)
+        }
+        (_, arena) => (train_set, if arena.is_some() { None } else { card_ids }, arena),
+    };
     let train_set = if card_ids.is_none() || outlier_filter_enabled() {
         normalize_training_set(train_set)
     } else {
@@ -2434,6 +2462,37 @@ mod arena_plan_tests {
         }
         let arena = arena_of(&cards, &steps, &rank);
         assert_same_plan(&items, &card_ids, &arena, 64, 64);
+    }
+
+    /// The diagnostic FSRS_OUTLIER_FILTER fallback expands an arena back into prefix items: the same
+    /// items in the same training order, and the same grouping (the ids are relabelled to arena
+    /// card indices, which the plan only uses to group).
+    #[test]
+    fn arena_prefix_items_round_trips() {
+        let cards: Vec<Vec<FSRSReview>> = (0..9).map(|c| card(c, 3 + (c as usize * 4) % 11)).collect();
+        let mut items = Vec::new();
+        let mut card_ids = Vec::new();
+        let mut steps: Vec<Vec<u32>> = vec![Vec::new(); cards.len()];
+        let mut rank: Vec<Vec<u32>> = vec![Vec::new(); cards.len()];
+        for t in 1..cards.iter().map(Vec::len).max().unwrap() {
+            for (c, seq) in cards.iter().enumerate() {
+                if t < seq.len() && !(c % 4 == 0 && t == 2) {
+                    card_ids.push(c as i64);
+                    items.push(FSRSItem { reviews: seq[..=t].to_vec() });
+                    steps[c].push(t as u32);
+                    rank[c].push((items.len() - 1) as u32);
+                }
+            }
+        }
+        let arena = arena_of(&cards, &steps, &rank);
+        let (expanded, ids) = arena_prefix_items(&arena);
+        assert_eq!(expanded, items);
+        assert_eq!(ids.len(), card_ids.len());
+        for i in 0..ids.len() {
+            for j in 0..ids.len() {
+                assert_eq!(ids[i] == ids[j], card_ids[i] == card_ids[j], "cards {i} and {j} grouped differently");
+            }
+        }
     }
 
     /// The max_seq_len cut: a card's review at max_seq_len - 1 is unscored, so its longest KEPT

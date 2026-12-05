@@ -91,9 +91,10 @@ fn build_raw_arena(
     }
     offsets.push(reviews.len() as u32);
     step_offsets.push(step_t.len() as u32);
-    // Training order = ascending review_th (ties by card, then position); scatter each step's rank
-    // into its card-grouped slot.
-    ranked.sort_by_key(|x| x.0);
+    // Training order = ascending review_th, ties by card index then position - the stable
+    // (card, position) insertion order `reconstruct_raw_items` sorts by, so a tied review_th lands
+    // in the same rank. Scatter each step's rank into its card-grouped slot.
+    ranked.sort();
     let mut step_rank = vec![0u32; n_steps];
     for (rank, &(_, c, k)) in ranked.iter().enumerate() {
         step_rank[(base[c as usize] + k) as usize] = rank as u32;
