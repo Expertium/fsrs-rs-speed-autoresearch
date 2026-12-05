@@ -39,6 +39,28 @@ The top panel of the progress plot is a **product of measured ratios**, and that
 
 The fix is to **re-anchor**: measure the current champion directly against an old baseline in one paired session. That single ratio has no accept/reject filter, so it is unbiased. At iter 18 the product read ×65.5 against a direct ×62.0 (~5% high). In round 2 the product from iter 27 to iter 58 is ×3.70 against a direct paired ×3.38 on 50 users. (Early in round 2 the 10-worker load understated some wins, so the gap is not purely winner's curse.) In round 3 the product from iter 58 to iter 61 is ×1.117 against a direct paired ×1.10 on 50 users. The final word is the 1000-user validation.
 
+### How the ×466 product and the ×505 headline fit together
+
+They are not two estimates of one quantity.
+
+- **×466** is the progress plot: the product of the accepted iterations' 50-user median ratios, all on one model version (the pre-port prototype). It leans high, as described above.
+- **×505** is the end-to-end claim: three direct 1000-user paired runs, chained with the model port. Every round's direct number is *below* that round's product, as expected; the port factor is what lifts the total above the product.
+
+| round | product of accepted ratios (50 users) | direct 1000-user | ratio |
+| --- | --- | --- | --- |
+| 1 (iters 0–27) | ×112.7 | ×98.2 | 0.87 |
+| 2 (iters 28–58) | ×3.70 | ×3.39 | 0.92 |
+| 3 (iters 59–61) | ×1.117 | ×1.109 | 0.99 |
+| finished-model port | not in the log | ×1.37 | — |
+
+```
+466.25 × (98.2/112.7) × (3.39/3.70) × (1.109/1.117) × 1.37
+= 466.25 × 0.871 × 0.916 × 0.993 × 1.37
+= 506
+```
+
+The three shrink factors multiply to ×0.79; the port factor ×1.37 is larger, so the composed total lands at about ×506 (the README quotes ×505.8 from the rounded factors). Round 1 shrinks the most, for two reasons: the product still counts iter 23 (×1.0958), which was reverted, and the 50-user product runs high against the 1000-user measurement. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
+
 ## Round 1 in detail
 
 ### 1000-user validation (end of round 1)
@@ -52,7 +74,7 @@ The champion's mean LogLoss was +0.0014 vs iter-0 on this set, about one band-wi
 
 ### The reverted precision trade
 
-One accepted change (a cruder polynomial for `exp`/`ln` on the training path) was **undone** after the campaign: it cost ~0.0004 LogLoss for what re-measured as only ~5–6% speed, because a later change had already removed most of the work it targeted. So the round-1 champion is ×98.2 at mean LogLoss 0.3110 (50 users) rather than the plotted ×103.8 / 0.3112. The plot keeps the change as the historical record.
+One accepted change (a cruder polynomial for `exp`/`ln` on the training path) was **undone** after the campaign: it cost ~0.0004 LogLoss for what re-measured as only ~5–6% speed, because a later change had already removed most of the work it targeted. So the round-1 champion is ×98.2 at mean LogLoss 0.3110 (50 users) rather than the ×103.8 / 0.3112 that the campaign had measured on 1000 users with that change in place. The plot keeps iter 23, so its round-1 product reads ×112.7 rather than ×103.8.
 
 ### Buying accuracy back with more epochs
 
@@ -67,7 +89,7 @@ The round-1 champion ran 8 epochs. Its ~0.0012 LogLoss cost vs the original is f
 
 ### Finished-model port and dropped per-epoch validation
 
-The optimizer was then ported to the finished FSRS-7 model, and its per-epoch validation pass (for best-epoch selection) was replaced by a fixed 9-epoch schedule. On 1000 users that was a **net ×1.37** (median 34.0 → 24.0 ms/user) and slightly *more* accurate (mean LogLoss 0.31766 → 0.31744). The validation pass alone cost ×1.53 at fixed epochs, with bit-for-bit identical weights. This factor spans two model versions, so the overall number composes it with round 1 rather than measuring one chain.
+The optimizer was then ported to the finished FSRS-7 model, and its per-epoch validation pass (for best-epoch selection) was replaced by a fixed 9-epoch schedule. On 1000 users that was a **net ×1.37** (median 34.0 → 24.0 ms/user) and slightly *more* accurate (mean LogLoss 0.31766 → 0.31744). The validation pass alone cost ×1.53 at fixed epochs, with bit-for-bit identical weights. This factor spans two model versions, so the overall number composes it with round 1 rather than measuring one chain. It is not an arena iteration and has no entry in `result/history.jsonl`, so the progress plot cannot show it: the ×466 product is the campaign log, and the ×505 headline is the chain that includes this port.
 
 ### How much of round 1 was "free" vs a precision trade?
 
