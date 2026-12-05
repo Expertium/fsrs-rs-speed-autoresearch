@@ -1,10 +1,10 @@
 """Clean min-of-3 timing of the champion at chosen epoch counts (DIAGNOSTIC, profiling-only).
 
-Companion to epoch_sweep.py: the sweep finds the epoch count that buys accuracy back to 0.3098;
-this measures the clean median per-user time at 8 epochs (shipped) vs that count, so the README's
-epoch-buyback speedup row uses a real measured time ratio rather than the sweep's rough single-run
-times. Min-of-3 per user (timing noise is one-sided), workers self-pin via compute_parameters' pool
-initializer. 50 users.
+Companion to epoch_sweep.py: the sweep finds the epoch count that buys accuracy back to 0.3098; this
+measures the clean median per-user time at 8 epochs (the shipped default when this was written) vs
+that count, so the README's epoch-buyback speedup row uses a real measured time ratio rather than the
+sweep's rough single-run times. Min-of-3 per user (timing noise is one-sided), workers self-pin via
+compute_parameters' pool initializer. 50 users.
 
 Run:  python profiling/time_epochs.py --algo FSRS-rs --short --secs --recency --max-user-id 50 --processes 10
 """

@@ -70,7 +70,7 @@ The three shrink factors multiply to ×0.79; the port factor ×1.37 is larger, s
 | iter-0 baseline (x86) | 3659 | 7.4k | 1× |
 | round-1 champion (x86, default build) | 36.0 | 726k | ×98.2 |
 
-The champion's mean LogLoss was +0.0014 vs iter-0 on this set, about one band-width. Per-user records: `result/{iter0-1000u-baseline,champ-1000u,avx2-1000u}.jsonl`.
+The champion's mean LogLoss was +0.0014 vs iter-0 on this set, about one band-width. Per-user records: `result/iter0-1000u-baseline.jsonl` and `result/avx2-1000u.jsonl`; `result/champ-1000u.jsonl` is the **pre-revert** champion (median 34.0 ms, 763k reviews/s, ×103.8). The ×98.2 row is that record with the reverted iter-23 trade taken back out: 34.0 → 36.0 ms and 763k → 726k reviews/s, the same ×1.057 the revert costs (103.8/98.2).
 
 ### The reverted precision trade
 
@@ -103,7 +103,7 @@ Splitting the 20 accepted round-1 iterations by whether they were bit-for-bit an
 
 Shares are of the **log** speedup, the only split that adds up (speedups compound multiplicatively). The three giants were all reassociations: the analytic gradient replacing autodiff (×2.17), SIMD across 8 cards (×2.50) and the O(N) expanding window (×3.12) — each changes the order floats are summed in, so none can be bit-for-bit. Caveats: the ratios are path-dependent, so this is a decomposition of the logged product, not a forecast; and two "bit-for-bit" entries (SIMD/analytic *validation*) were precision changes that happened not to flip the best-epoch pick — counting only strictly math-unchanged work gives ~×2.25.
 
-Round 2, by contrast, was mostly exact: 11 of its 16 accepted iterations reproduced the champion bit-for-bit. Iters 40–43 (for example the one-exponential sigmoid form and base-2 logs in the recurrence) and iter 58 (card order within a length, and the order of the gradient lane sums) are reassociations; iter 56 changed one user's weights because its recency power is correctly rounded where the C library's `powf` is off by one ulp.
+Round 2, by contrast, was mostly exact: 10 of its 16 accepted iterations reproduced the champion bit-for-bit. Iters 40–43 (for example the one-exponential sigmoid form and base-2 logs in the recurrence) and iter 58 (card order within a length, and the order of the gradient lane sums) are reassociations; iter 56 changed one user's weights because its recency power is correctly rounded where the C library's `powf` is off by one ulp.
 
 ## Round 3 in detail
 
@@ -119,7 +119,7 @@ Round 3 (iters 59–61) was about the **shape of the training data**, not the ar
 
 **Dead ends measured** with the paired protocol: merging the two mutually exclusive post-lapse exponentials (×1.0065 — correct and bit-for-bit, but under the floor); a 4-card-per-lane kernel for the whole run (×0.948, iter 34); cached reciprocals instead of divisions (×0.989); fat LTO with one codegen unit (×1.0009); the `exp2` polynomial in Estrin form (×1.0066); a degree-1 `exp2` (×1.0566, but mean LogLoss 0.3166 — outside the band); and a stronger model's structural suggestion, clustering lapse-free cards so the post-lapse block can be skipped (×0.9936 — the median-by-size user lapses on 54% of its reviews, so only 52% → 54% of group-steps become block-free).
 
-**Anchor and validation.** Direct paired runs of the iter-58 champion against the iter-61 champion: **×1.10** on 50 users (mean ×1.118) and **×1.109** on 1000 users (mean ×1.178), median 7.06 → 6.32 ms per user, 90% of users between ×1.07 and ×1.19. The logged product for those two accepted iterations is ×1.117.
+**Anchor and validation.** Direct paired runs of the iter-58 champion against the iter-61 champion: **×1.10** on 50 users (mean ×1.118) and **×1.109** on 1000 users (mean ×1.178), median 7.06 → 6.32 ms per user, 90% of users between ×1.06 and ×1.22. The logged product for those two accepted iterations is ×1.117.
 
 **One core, not two.** Both worker threads sit on the two SMT siblings of one physical core (1 thread 6.01 ms vs 2 threads 5.36 ms per user), so the second thread adds only 12%: removing work gains ~1:1, while moving work between the threads gains ~nothing.
 

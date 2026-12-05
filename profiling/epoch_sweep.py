@@ -12,7 +12,8 @@ genuine longer training, not just more steps at a collapsed LR.
 
 The sweep is ascending and EARLY-STOPS: |loss - 0.3098| falls as epochs rise, hits a minimum at the
 crossing, then grows once loss dips below 0.3098 — so we stop one step after loss first crosses below
-the target. The shipped champion stays at 8 epochs (constraint 4); this only *characterises* the trade.
+the target. The shipped champion keeps its fixed epoch count (constraint 4; 8 in the dual-trace era,
+9 after the finished-model port); this only *characterises* the trade.
 
 Per-epoch median time here is ROUGH (single run, workers under load) — use it only for the linear
 trend. Final speedup numbers come from measure.py's clean min-of-3 at the two chosen epoch counts.

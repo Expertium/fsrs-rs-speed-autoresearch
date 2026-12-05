@@ -1267,9 +1267,9 @@ pub struct ComputeParametersInput {
     /// each freed individually inside the timed region) never exist. The plan it produces is
     /// identical, so the trained parameters are bit-for-bit.
     pub card_arena: Option<CardArena>,
-    /// DIAGNOSTIC-ONLY epoch override (default `None` = 8, the shipped count per constraint 4). Set
+    /// DIAGNOSTIC-ONLY epoch override (default `None` = 9, the shipped count per constraint 4). Set
     /// by the profiling epoch-buyback sweep (`profiling/epoch_sweep.py`) to measure accuracy-vs-epochs;
-    /// the shipped Python path never sets it, so production training stays at 8 epochs.
+    /// the shipped Python path never sets it, so production training stays at 9 epochs.
     pub num_epochs: Option<usize>,
     /// Optional custom initial parameters = SGD start AND L2 anchor (default `None` = the compiled
     /// `DEFAULT_PARAMETERS`, BIT-FOR-BIT). Used by the gated default-param meta-optimizer (the gate
@@ -1398,14 +1398,14 @@ pub fn compute_parameters(
             .with_epsilon(1e-8),
     )
     .with_enable_sched_penalties(enable_sched_penalties);
-    // DIAGNOSTIC epoch override for the buyback sweep; default (None) keeps the shipped 8 epochs.
+    // DIAGNOSTIC epoch override for the buyback sweep; default (None) keeps the shipped 9 epochs.
     // Bumping it also extends the cosine-annealing schedule over the larger iteration count below.
     if let Some(ne) = num_epochs {
         config.num_epochs = ne;
     }
     // TUNER operating-point overrides (hp_tune.py epoch x batch grid). These let the tuner sweep
     // (n_epoch, batch_size) per cell via env vars with NO rebuild — the shipped Python path sets
-    // neither var, so production training keeps the defaults (8 epochs / batch 256). The explicit
+    // neither var, so production training keeps the defaults (9 epochs / batch 512). The explicit
     // num_epochs arg above still wins when set; FSRS_N_EPOCHS is only a fallback for it.
     if num_epochs.is_none() {
         if let Some(ne) = std::env::var("FSRS_N_EPOCHS").ok().and_then(|s| s.trim().parse().ok()) {
