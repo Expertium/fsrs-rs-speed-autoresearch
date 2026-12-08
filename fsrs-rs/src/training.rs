@@ -33,6 +33,15 @@ pub(crate) const PARAM_LEN: usize = 34;
 pub(crate) const PENALTY_W_1: f64 = 0.5;
 pub(crate) const PENALTY_W_2: f64 = 0.0015;
 pub(crate) const PENALTY_W_L2: f64 = 0.3333;
+/// Shipped anchor strength for the COUPLED anchor (a gradient term). 0 = off: at the shipped
+/// four-epoch budget the decoupled decay below beats it by -1.6e-4 mean LogLoss, because Adam's
+/// per-parameter 1/sqrt(v) normalization makes a coupled anchor pull hardest exactly on the
+/// parameters the data constrains least. FSRS_L2 restores the old behaviour.
+pub(crate) const PENALTY_W_L2_SHIPPED: f64 = 0.0;
+/// Shipped DECOUPLED anchor decay (AdamW-style: applied to the weights, not the gradient), toward
+/// the initial parameters, scaled per parameter by 1/sigma^2. 8e-4 is the middle of a flat optimum
+/// (6e-4 / 8e-4 / 1e-3 differ by 3e-5 mean LogLoss); 3e-3 and 2.4e-3 are clearly worse.
+pub(crate) const WD_SHIPPED: f64 = 0.0008;
 pub(crate) const PENALTY_N_REVIEWS: usize = 10;
 pub(crate) const PENALTY_TARGET_DR: f32 = 0.90;
 pub(crate) const PENALTY_TARGET_DRS: [f32; 1] = [0.99];
@@ -586,7 +595,7 @@ pub(crate) fn maybe_schedule_penalty_value_and_grad(
 
 type B = NdArray<f32>;
 
-const L2_PENALTY_WEIGHT: f64 = training_v7::PENALTY_W_L2;
+const L2_PENALTY_WEIGHT: f64 = training_v7::PENALTY_W_L2_SHIPPED;
 const PENALTY_GRAD_LEN: usize = training_v7::GRAD_LEN;
 
 // Adam hyperparameters — MUST equal the AdamConfig built in compute_parameters()/benchmark().
@@ -1186,13 +1195,20 @@ pub(crate) struct TrainingConfig {
     pub optimizer: AdamConfig,
     #[config(default = false)]
     pub enable_sched_penalties: bool,
-    #[config(default = 9)]
+    // Four, not nine (2026-12-08): with the optimizer pipeline below (NAdam at 2x the old LR, a
+    // 4x smaller batch and decoupled anchor decay) four epochs reach a BETTER mean LogLoss than
+    // nine did — 0.31755 vs 0.31770 on 1000 users — so five of the nine passes were pure cost.
+    #[config(default = 4)]
     pub num_epochs: usize,
-    #[config(default = 512)]
+    // 256, not 512: at a fixed four-epoch budget the smaller batch buys twice the updates for
+    // ~0.2 ms of extra per-batch overhead, and that is worth -8e-4 mean LogLoss.
+    #[config(default = 256)]
     pub batch_size: usize,
     #[config(default = 2023)]
     pub seed: u64,
-    #[config(default = 0.0118)]
+    // 0.024, not 0.0118 (2026-12-08): the old value was ~2x undertuned — at nine epochs it was
+    // still short of the loss 0.024 reaches in four. See the campaign log in DETAILS.md.
+    #[config(default = 0.024)]
     pub learning_rate: f64,
     #[config(default = 1024)]
     pub max_seq_len: usize,
@@ -2132,12 +2148,29 @@ fn train<B: AutodiffBackend>(
         .ok()
         .and_then(|s| s.trim().parse::<f32>().ok())
         .unwrap_or(ADAM_BETA2);
+    // NAdam's bias-corrected lookahead is the shipped default (worth -1.4e-4 at five epochs and
+    // -5e-5 at four); FSRS_NESTEROV=0 restores plain Adam.
+    let nesterov = std::env::var("FSRS_NESTEROV").map_or(true, |v| v.trim() != "0");
     // TUNER L2-strength override (hp_tune per-cell fine tune). Default to the shipped const so
     // production (no env) is bit-for-bit; read once here, used as the L2 penalty weight below.
     let l2_weight = std::env::var("FSRS_L2")
         .ok()
         .and_then(|s| s.trim().parse::<f64>().ok())
         .unwrap_or(L2_PENALTY_WEIGHT);
+    // TUNER decoupled-anchor override; FSRS_WD=0 disables the anchor entirely.
+    let wd = std::env::var("FSRS_WD")
+        .ok()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .unwrap_or(training_v7::WD_SHIPPED);
+    // Per-parameter decay vectors for the vectorized step below (padding lanes stay 0, so the
+    // update leaves them alone): decay_k = wd / sigma^2, decay_init = the anchor's centre.
+    let mut decay_init = [0.0f32; 40];
+    let mut decay_k = [0.0f32; 40];
+    for (i, (d, k)) in decay_init.iter_mut().zip(decay_k.iter_mut()).enumerate().take(34) {
+        let sigma = training_v7::PARAMS_STDDEV[i] as f64;
+        *d = init_w_vec[i];
+        *k = (wd / (sigma * sigma)) as f32;
+    }
 
     // PROFILING-ONLY (default off => shipped path bit-for-bit): when FSRS_VALIDATE is set, re-run
     // the per-epoch validation forward that the finished-model port removed (training.rs end note),
@@ -2226,14 +2259,20 @@ fn train<B: AutodiffBackend>(
             let lr = LrScheduler::step(&mut lr_scheduler);
             let progress = Progress::new(iteration, n_train_batches);
             let _tp = tick();
-            let mut manual_grad = l2_penalty(
-                w_vec,
-                &init_w_vec,
-                real_batch_size,
-                total_size,
-                l2_weight,
-                &training_v7::PARAMS_STDDEV,
-            );
+            // The coupled anchor is off in the shipped config (L2_PENALTY_WEIGHT = 0), so skip its
+            // 34-parameter gradient entirely; FSRS_L2 turns it back on for the tuner.
+            let mut manual_grad: [f32; 34] = if l2_weight == 0.0 {
+                [0.0; 34]
+            } else {
+                l2_penalty(
+                    w_vec,
+                    &init_w_vec,
+                    real_batch_size,
+                    total_size,
+                    l2_weight,
+                    &training_v7::PARAMS_STDDEV,
+                )
+            };
             if config.enable_sched_penalties {
                 // (Off by default; then its gradient is all zeros and adding it is a no-op.)
                 let (_schedule_value, schedule_grad) = schedule_penalty(w_vec, real_batch_size, true);
@@ -2294,6 +2333,9 @@ fn train<B: AutodiffBackend>(
             adam_t += 1;
             let bc1 = 1.0f32 - beta1.powi(adam_t);
             let bc2 = 1.0f32 - beta2.powi(adam_t);
+            // NAdam: bias-correct the momentum with the NEXT step's denominator, so the update
+            // leans on the gradient about to be seen as well as the one just used.
+            let bc1_next = 1.0f32 - beta1.powi(adam_t + 1);
             let f1 = 1.0f32 - beta1;
             let f2 = 1.0f32 - beta2;
             let lr_f32 = lr as f32;
@@ -2309,9 +2351,16 @@ fn train<B: AutodiffBackend>(
                 let g = ld(&gp);
                 let m = ld(&adam_m) * k(beta1) + g * k(f1);
                 let v = ld(&adam_v) * k(beta2) + g * g * k(f2);
-                let m_hat = m / k(bc1);
+                let m_hat = if nesterov {
+                    m / k(bc1_next) * k(beta1) + g / k(bc1) * k(f1)
+                } else {
+                    m / k(bc1)
+                };
                 let v_hat = v / k(bc2);
-                let w = ld(&wp) - k(lr_f32) * (m_hat / (v_hat.sqrt() + k(ADAM_EPS)));
+                let w0 = ld(&wp);
+                let w = w0
+                    - k(lr_f32) * (m_hat / (v_hat.sqrt() + k(ADAM_EPS)))
+                    - k(lr_f32) * ld(&decay_k) * (w0 - ld(&decay_init));
                 adam_m[r.clone()].copy_from_slice(&m.to_array());
                 adam_v[r.clone()].copy_from_slice(&v.to_array());
                 wp[r].copy_from_slice(&w.to_array());
