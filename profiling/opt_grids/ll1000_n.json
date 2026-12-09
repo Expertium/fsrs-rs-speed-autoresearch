@@ -1,0 +1,58 @@
+[
+ {
+  "name": "bud160",
+  "env": {
+   "FSRS_STEPS": 160,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "bud240",
+  "env": {
+   "FSRS_STEPS": 240,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "bud320",
+  "env": {
+   "FSRS_STEPS": 320,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "bud400",
+  "env": {
+   "FSRS_STEPS": 400,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "bud480",
+  "env": {
+   "FSRS_STEPS": 480,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "bud560",
+  "env": {
+   "FSRS_STEPS": 560,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "bud640",
+  "env": {
+   "FSRS_STEPS": 640,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "bud800",
+  "env": {
+   "FSRS_STEPS": 800,
+   "FSRS_N_EPOCHS": 400
+  }
+ }
+]

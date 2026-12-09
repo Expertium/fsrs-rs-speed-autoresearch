@@ -187,6 +187,9 @@ the shipped step budget, batch 128 (13% faster, +5e-4 loss), batch 64 (does not 
 
 ### Tooling notes
 
+- Grid definitions live in `profiling/opt_grids/ll1000_*.json`; the aggregate row of every sweep (mean
+  LogLoss, dLL, median ms per config) is collected in `result/round4-ll1000-summary.json`, and the
+  per-user payloads stay out of git (they are ~1 MB each).
 - The harnesses are `profiling/ll_sweep.py` (accuracy + timing, `compute_parameters_raw` on the
   `raw1000_split` cache, parallel workers, one config grid per run) and `profiling/measure_paired.py`
   with `FSRS_PAIRED_RAW=raw1000_split` (the official paired number).

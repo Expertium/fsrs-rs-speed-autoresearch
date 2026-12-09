@@ -1,0 +1,17 @@
+[
+  {"name": "ref e5 n44 l2.5", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1}},
+  {"name": "e5 ramp2-0.5", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_L2RAMP": "2,0.5"}},
+  {"name": "e5 ramp3-0.3", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_L2RAMP": "3,0.3"}},
+  {"name": "e5 ramp2-0", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_L2RAMP": "2,0"}},
+  {"name": "e5 ramp1.5-1", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_L2RAMP": "1.5,1"}},
+  {"name": "e5 ramp1-0.5", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_L2RAMP": "1,0.5"}},
+
+  {"name": "e4 ref n52 l2.7", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.052, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e4 ramp3-0.3", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.052, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1, "FSRS_L2RAMP": "3,0.3"}},
+  {"name": "e4 ramp3-0.5", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.052, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1, "FSRS_L2RAMP": "3,0.5"}},
+  {"name": "e4 ramp2-0.5", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.052, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1, "FSRS_L2RAMP": "2,0.5"}},
+  {"name": "e4 ramp3-0.3 lr60", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.060, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1, "FSRS_L2RAMP": "3,0.3"}},
+
+  {"name": "e5 gnorm20 lr60", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.060, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_GNORM": 20}},
+  {"name": "e5 lr60", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.060, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1}}
+]

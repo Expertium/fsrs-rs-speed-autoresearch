@@ -1,0 +1,12 @@
+[
+  {"name": "ref e5 n44 l2.5", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1}},
+  {"name": "e5 ps1 lr20", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.20, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_PSCALE": 1.0}},
+  {"name": "e5 ps1 lr30", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.30, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_PSCALE": 1.0}},
+  {"name": "e5 ps1 lr50", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.50, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_PSCALE": 1.0}},
+  {"name": "e5 ps.5 lr20", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.20, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_PSCALE": 0.5}},
+  {"name": "e5 ps.5 lr30", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.30, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_PSCALE": 0.5}},
+  {"name": "e4 ps1 lr30", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.30, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_PSCALE": 1.0}},
+  {"name": "e4 ps1 lr50", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.50, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_PSCALE": 1.0}},
+  {"name": "e4 ps.5 lr30", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.30, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_PSCALE": 0.5}},
+  {"name": "e6 ps1 lr30", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.30, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_PSCALE": 1.0}}
+]
