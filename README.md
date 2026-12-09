@@ -56,6 +56,17 @@ The product leans slightly high (a noisy ratio is kept only when it clears 1.05)
 
 **1000-user validation.** Round 2 (round-2 start vs the iter-58 champion, paired): median speedup **×3.39** (mean ×3.39; 90% of users between ×3.16 and ×3.73), median time 23.9 → 7.1 ms per user, mean LogLoss 0.317462 → 0.317451. Round 3 (iter-58 champion vs the iter-61 champion, paired): median **×1.109** (mean ×1.178; 90% of users between ×1.06 and ×1.22), median time 7.06 → 6.32 ms per user, mean LogLoss 0.317451 → 0.317705 (the degree-2 `exp` trade; the 50-user band check reads 0.30828, inside [0.3078, 0.3113]). Composed with round 1 (×98.2) and the finished-model port (×1.37), the optimizer is **about ×505 faster** than the original on 1000 users (a composition across two model versions, not one measured chain). The ×1.37 port is not an arena iteration, so the ×466 product cannot include it: that is why the headline sits above the graph. Per-user records: `result/round2-1000u-paired-iter58.json`, `result/round3-1000u-paired-iter61.json`.
 
+**Round 4 (2026-12-08): the optimizer pipeline, ×2.28 median / ×3.40 mean on 1000 users.** Same
+formulas, same kernels: only the optimizer moved. NAdam instead of plain Adam, lr 0.0118 → 0.024,
+9 → 4 epochs, batch 512 → 192, a decoupled anchor decay instead of the coupled L2 gradient term, and
+a per-user **step budget** instead of a pass count (collections differ 1000x in size, so a pass count
+gave the smallest 20 optimizer steps and the largest 20 000). Mean LogLoss went *down*,
+0.317705 → 0.317581, so no accuracy was traded away; median time 6.15 → 2.64 ms per user. This round
+ran under a rule change from Andrew that lifted the "same epochs/hyperparameters" constraint,
+measured on the 1000-user split only, with the gate applied to the mean LogLoss after rounding to 4
+decimals. Negative results and the full frontier are in
+[`DETAILS.md`](DETAILS.md#round-4-2026-12-08-the-optimizer-pipeline).
+
 **Portability.** All numbers are x86 (Ryzen 9 5950X). The algorithmic core transfers everywhere; the explicit SIMD did not speed up Apple Silicon when the fsrs-rs maintainers tried it (its wide cores already extract that parallelism from scalar code), so ARM users should expect a smaller factor. An AVX2 build (`-C target-cpu=native`) roughly doubles the SIMD part on x86 but is not portable, so it does not count.
 
 ## Repo tour

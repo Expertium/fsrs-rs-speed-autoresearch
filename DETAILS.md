@@ -123,6 +123,84 @@ Round 3 (iters 59–61) was about the **shape of the training data**, not the ar
 
 **One core, not two.** Both worker threads sit on the two SMT siblings of one physical core (1 thread 6.01 ms vs 2 threads 5.36 ms per user), so the second thread adds only 12%: removing work gains ~1:1, while moving work between the threads gains ~nothing.
 
+## Round 4 (2026-12-08): the optimizer pipeline
+
+Round 4 changes the *optimizer*, not the arithmetic: same FSRS formulas, same kernels. Two rule
+changes from Andrew made it possible and made it measurable on a bigger set:
+
+- **The constraint "don't change epochs/seed/hyperparameters" is lifted for this round.** Optimizer,
+  hyperparameters and epoch count are all fair game.
+- **The measurement set is the 1000-user split only** (no more 50-user anchors), and the gate is
+  "mean LogLoss no worse than the champion's **after rounding to 4 decimals**". The champion reads
+  0.31770456, so anything below 0.31775 passes.
+
+**Result: ×2.28 median, ×3.40 mean, and a *lower* mean LogLoss (0.317581 vs 0.317705)** — paired
+protocol, 1000 users, median 6.145 → 2.643 ms per user. Per-user record:
+`result/optpipe5-paired-1000u.json`.
+
+### The changes
+
+| change | why it pays | measured |
+| --- | --- | --- |
+| NAdam (bias-corrected lookahead momentum) | the update leans on the gradient about to be seen, not just the one just used | −1.4e-4 at 5 epochs, −5e-5 at 4 |
+| LR 0.0118 → 0.024, 9 epochs → 4 | the old LR was ~2x undertuned; nine passes were paying for a bad step size | at 7 epochs lr 0.0472 already beat the 9-epoch champion |
+| batch 512 → 192 | twice the updates for the same data | −8e-4 at a fixed epoch budget |
+| **decoupled anchor decay** (AdamW-style) instead of the coupled L2 gradient term | Adam's per-parameter `1/sqrt(v)` normalization makes a coupled anchor pull hardest on exactly the parameters the data constrains least | −1.6e-4 at the same cost |
+| **per-user step budget** instead of a pass count | collections differ 1000x in size, so a pass count gave the smallest 20 optimizer steps and the largest 20 000 | −4.3e-4 at the same median time |
+
+The anchor is now `w -= lr * wd * (w - init) / sigma^2` applied to the weights, with
+`wd = 8e-4` and the coupled L2 term off (`FSRS_L2` restores it). The optimum is flat: 6e-4 / 8e-4 /
+1e-3 differ by 3e-5, while 2.4e-3 and 3e-3 are clearly worse.
+
+### The step budget is the interesting one
+
+A per-user step budget replaces "run N epochs": the cosine horizon becomes the step count, so every
+user anneals over the same number of steps. `num_epochs` is now only a cap on the epoch loop
+(default 256, high enough that the budget decides for anything above ~2 batches per epoch). The
+1000-user frontier (mean LogLoss @ median ms from `profiling/ll_sweep.py`), all at or below the
+champion's 0.317705:
+
+| steps × batch | mean LogLoss | median ms | paired |
+| --- | --- | --- | --- |
+| 320 × 256 | 0.317602 | 2.28 | ×2.34 (only 1.5e-4 from the gate) |
+| **400 × 192** | **0.317581** | **2.29** | **×2.28 (shipped)** |
+| 340 × 256 | 0.317479 | 2.39 | ×2.17 |
+| 400 × 256 | 0.317113 | 2.74 | ×2.17 |
+| 480 × 256 | 0.316813 | 3.20 | |
+| 560 × 256 | 0.316509 | 3.60 | |
+| 800 × 256 | 0.315913 | 4.94 | still 25% faster than the champion, best loss of all |
+
+Because cost is now roughly `steps × batch` plus a per-user floor, the budget also makes the
+optimizer's cost per collection nearly **independent of the collection's size** — a 1.35M-prediction
+collection went from 344 ms to 38 ms. That is where the ×3.40 mean comes from against the ×2.28
+median.
+
+### Rejected after measurement (1000 users)
+
+AMSGrad (+1.8e-4); linear LR warmup (+2.8e-4, +3.4e-4 with a higher LR); beta2 0.95 / 0.92
+(+4e-5 / +2e-5); beta1 0.6 / 0.75 / 0.8 and beta2 0.97 / 0.99 / 0.995; per-group LR scaling;
+per-parameter sigma step scaling; EMA of iterates; L2-strength ramps; global grad-norm clipping;
+micro-stepping; warm start from a population-mean init; batch 384 / 512 / 768 / 1024; every
+non-cosine LR shape (constant / WSD / WSDC / inverse / linear / cos8 / cos7 / exp6 / poly2); and, at
+the shipped step budget, batch 128 (13% faster, +5e-4 loss), batch 64 (does not catch up) and
+128 × 560 / 128 × 720 (slower than 192 × 400 at the same loss).
+
+### Tooling notes
+
+- The harnesses are `profiling/ll_sweep.py` (accuracy + timing, `compute_parameters_raw` on the
+  `raw1000_split` cache, parallel workers, one config grid per run) and `profiling/measure_paired.py`
+  with `FSRS_PAIRED_RAW=raw1000_split` (the official paired number).
+- Every knob is still an `FSRS_*` env var: `FSRS_N_EPOCHS`, `FSRS_BATCH_SIZE`, `FSRS_LR`,
+  `FSRS_BETA1`, `FSRS_BETA2`, `FSRS_L2`, `FSRS_WD`, `FSRS_STEPS`, `FSRS_NESTEROV`, plus the
+  profiling-only `FSRS_PROFILE` / `FSRS_VALIDATE`.
+- `hp_tune.py` and `default_param_tune.py` assume the old 9-epoch / lr 0.0118 operating point; their
+  grids need re-basing before they mean anything again.
+- Training is deterministic (same seed, group-ordered sums), so a mean LogLoss reproduces exactly
+  between `ll_sweep.py` and the paired run: 0.31758135 both times.
+- This round is **not** logged in `result/history.jsonl`: it ran under a different gate (1000 users,
+  4-dp rounding) and its ratios are not comparable with the arena's 50-user ones. The plot and the
+  x466 product are the earlier campaign's record and are left untouched.
+
 ## Portability
 
 All numbers are from one x86 machine (Ryzen 9 5950X). Most of the speedup is portable; part is not:
