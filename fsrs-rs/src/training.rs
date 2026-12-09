@@ -42,6 +42,12 @@ pub(crate) const PENALTY_W_L2_SHIPPED: f64 = 0.0;
 /// the initial parameters, scaled per parameter by 1/sigma^2. 8e-4 is the middle of a flat optimum
 /// (6e-4 / 8e-4 / 1e-3 differ by 3e-5 mean LogLoss); 3e-3 and 2.4e-3 are clearly worse.
 pub(crate) const WD_SHIPPED: f64 = 0.0008;
+/// Shipped optimizer-step budget per user. On the 1000-user frontier every point below still beats
+/// the 9-epoch champion's mean LogLoss (0.317705): 400 steps x 192 cards ships (0.317581 at
+/// x2.28 paired), 340 x 256 is 4% slower with a lower loss (0.317479), 400 x 256 gives 0.317113 at
+/// x2.17, and 320 x 256 gives 0.317602 at x2.34 but is only 1.5e-4 from the gate.
+/// FSRS_STEPS=0 restores pure epoch counting.
+pub(crate) const MAX_STEPS_SHIPPED: usize = 400;
 pub(crate) const PENALTY_N_REVIEWS: usize = 10;
 pub(crate) const PENALTY_TARGET_DR: f32 = 0.90;
 pub(crate) const PENALTY_TARGET_DRS: [f32; 1] = [0.99];
@@ -1195,14 +1201,16 @@ pub(crate) struct TrainingConfig {
     pub optimizer: AdamConfig,
     #[config(default = false)]
     pub enable_sched_penalties: bool,
-    // Four, not nine (2026-12-08): with the optimizer pipeline below (NAdam at 2x the old LR, a
-    // 4x smaller batch and decoupled anchor decay) four epochs reach a BETTER mean LogLoss than
-    // nine did — 0.31755 vs 0.31770 on 1000 users — so five of the nine passes were pure cost.
-    #[config(default = 4)]
-    pub num_epochs: usize,
-    // 256, not 512: at a fixed four-epoch budget the smaller batch buys twice the updates for
-    // ~0.2 ms of extra per-batch overhead, and that is worth -8e-4 mean LogLoss.
+    // Now only a CAP on the epoch loop, not the stopping rule: MAX_STEPS_SHIPPED stops training
+    // first for every collection big enough to need fewer than 256 passes. It is high enough that
+    // the budget, not the cap, decides for anything above ~2 batches per epoch.
     #[config(default = 256)]
+    pub num_epochs: usize,
+    // 192, not the historical 512. With a step budget the batch size is mostly a cost knob (cost
+    // ~ steps x batch), and 192 x 400 is the cheapest point that still reaches the champion's mean
+    // LogLoss. Smaller is cheaper still but noisier per step: 128 x 400 is 13% faster and 5e-4
+    // worse, and 64 x 800 does not catch up either.
+    #[config(default = 192)]
     pub batch_size: usize,
     #[config(default = 2023)]
     pub seed: u64,
@@ -2106,7 +2114,23 @@ fn train<B: AutodiffBackend>(
     // windowed batches (whole cards never split, so batches under-fill) — the schedule then hit
     // zero before training ended and bounced back up (torch cosine is periodic past t_max) for
     // the tail steps.
-    let iterations = n_train_batches * config.num_epochs;
+    // Stopping rule: a fixed number of optimizer STEPS per user, not a fixed number of passes over
+    // the data. Collections differ 1000x in size (1191 to 1 351 847 predictions in the 1000-user
+    // benchmark), so a pass count gave the smallest 20 steps and the largest 20 000. Equal steps per
+    // user is both cheaper in total and more accurate on the mean (0.317113 vs 0.317545 at the same
+    // median time): the small collections stop being starved, the huge ones stop being
+    // over-trained. FSRS_STEPS=0 falls back to plain epoch counting. This is also the cosine
+    // horizon, so every user anneals over the same number of steps.
+    let max_steps = std::env::var("FSRS_STEPS")
+        .ok()
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .unwrap_or(training_v7::MAX_STEPS_SHIPPED);
+    let epochs_available = n_train_batches * config.num_epochs;
+    let iterations = if max_steps > 0 {
+        max_steps.min(epochs_available)
+    } else {
+        epochs_available
+    };
     // Replicates ShuffleDataLoader's RNG (StdRng::seed_from_u64(seed), advanced one shuffle per
     // epoch) so the per-epoch batch order is byte-identical to the old dataloader path.
     let mut shuffle_rng = StdRng::seed_from_u64(config.seed);
@@ -2228,6 +2252,9 @@ fn train<B: AutodiffBackend>(
         for &bi in &order {
             iteration += 1;
             // Laid out by the helper, normally well ahead of use (only the first batch is waited on).
+            if adam_t as usize >= iterations {
+                break;
+            }
             let hb = loop {
                 match train_host[bi].get() {
                     Some(hb) => break hb,
@@ -2381,7 +2408,7 @@ fn train<B: AutodiffBackend>(
             }
         }
 
-        if interrupter.should_stop() {
+        if interrupter.should_stop() || adam_t as usize >= iterations {
             break;
         }
 
