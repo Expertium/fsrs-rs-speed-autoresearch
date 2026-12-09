@@ -67,6 +67,14 @@ measured on the 1000-user split only, with the gate applied to the mean LogLoss 
 decimals. Negative results and the full frontier are in
 [`DETAILS.md`](DETAILS.md#round-4-2026-12-08-the-optimizer-pipeline).
 
+**Round 5 (2026-12-09): the batch layout, bit-for-bit.** Same optimizer, same kernel, same
+weights to the last digit: the one-time per-user setup was cut instead. A collection with more
+batches than optimizer steps no longer lays out the batches the 400-step budget never reaches (the
+biggest 1000-user collection goes 63.2 -> 9.8 ms alone), and the main thread now builds the batch it
+would otherwise wait for, since the helper thread is slower per batch than the main thread is per
+step. Paired, 1000 users: **median x1.013 reaching x2.31 cumulative over the round-3 champion, mean
+x1.085 reaching x3.69**, mean LogLoss unchanged at 0.31758135.
+
 **Portability.** All numbers are x86 (Ryzen 9 5950X). The algorithmic core transfers everywhere; the explicit SIMD did not speed up Apple Silicon when the fsrs-rs maintainers tried it (its wide cores already extract that parallelism from scalar code), so ARM users should expect a smaller factor. An AVX2 build (`-C target-cpu=native`) roughly doubles the SIMD part on x86 but is not portable, so it does not count.
 
 ## Repo tour
