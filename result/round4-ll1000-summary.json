@@ -2074,6 +2074,123 @@
    }
   ]
  },
+ "_ll1000_q": {
+  "users": 1000,
+  "rows": [
+   {
+    "name": "baseline",
+    "env": {},
+    "mean_ll": 0.317581348771113,
+    "d_ll": 0.0,
+    "median_ms": 2.3467,
+    "ratio": 1.0
+   },
+   {
+    "name": "b192 s360 lr26",
+    "env": {
+     "FSRS_STEPS": 360,
+     "FSRS_BATCH_SIZE": 192,
+     "FSRS_LR": 0.026,
+     "FSRS_N_EPOCHS": 400
+    },
+    "mean_ll": 0.3178282963876845,
+    "d_ll": 0.00024694761657151343,
+    "median_ms": 2.14445,
+    "ratio": 1.094313227167805
+   },
+   {
+    "name": "b192 s380 lr26",
+    "env": {
+     "FSRS_STEPS": 380,
+     "FSRS_BATCH_SIZE": 192,
+     "FSRS_LR": 0.026,
+     "FSRS_N_EPOCHS": 400
+    },
+    "mean_ll": 0.31769524788775017,
+    "d_ll": 0.00011389911663717278,
+    "median_ms": 2.2377,
+    "ratio": 1.0487107297671716
+   },
+   {
+    "name": "b192 s400 lr26",
+    "env": {
+     "FSRS_STEPS": 400,
+     "FSRS_BATCH_SIZE": 192,
+     "FSRS_LR": 0.026,
+     "FSRS_N_EPOCHS": 400
+    },
+    "mean_ll": 0.31760093855520244,
+    "d_ll": 1.958978408944656e-05,
+    "median_ms": 2.33365,
+    "ratio": 1.0055920982152422
+   },
+   {
+    "name": "b192 s400 lr28",
+    "env": {
+     "FSRS_STEPS": 400,
+     "FSRS_BATCH_SIZE": 192,
+     "FSRS_LR": 0.028,
+     "FSRS_N_EPOCHS": 400
+    },
+    "mean_ll": 0.3177631969518261,
+    "d_ll": 0.0001818481807130956,
+    "median_ms": 2.323,
+    "ratio": 1.010202324580284
+   },
+   {
+    "name": "b192 s420 lr26",
+    "env": {
+     "FSRS_STEPS": 420,
+     "FSRS_BATCH_SIZE": 192,
+     "FSRS_LR": 0.026,
+     "FSRS_N_EPOCHS": 400
+    },
+    "mean_ll": 0.31747980338847265,
+    "d_ll": -0.00010154538264034452,
+    "median_ms": 2.43175,
+    "ratio": 0.9650251876220828
+   },
+   {
+    "name": "b160 s420 lr26",
+    "env": {
+     "FSRS_STEPS": 420,
+     "FSRS_BATCH_SIZE": 160,
+     "FSRS_LR": 0.026,
+     "FSRS_N_EPOCHS": 400
+    },
+    "mean_ll": 0.31782030884805135,
+    "d_ll": 0.00023896007693835486,
+    "median_ms": 2.22375,
+    "ratio": 1.0552894884766721
+   },
+   {
+    "name": "b224 s360 lr26",
+    "env": {
+     "FSRS_STEPS": 360,
+     "FSRS_BATCH_SIZE": 224,
+     "FSRS_LR": 0.026,
+     "FSRS_N_EPOCHS": 400
+    },
+    "mean_ll": 0.3178562523755245,
+    "d_ll": 0.00027490360441151385,
+    "median_ms": 2.34085,
+    "ratio": 1.0024990922100945
+   },
+   {
+    "name": "b192 s400 lr22",
+    "env": {
+     "FSRS_STEPS": 400,
+     "FSRS_BATCH_SIZE": 192,
+     "FSRS_LR": 0.022,
+     "FSRS_N_EPOCHS": 400
+    },
+    "mean_ll": 0.3175285133277066,
+    "d_ll": -5.283544340639601e-05,
+    "median_ms": 2.34535,
+    "ratio": 1.0005756070522522
+   }
+  ]
+ },
  "optpipe1-paired-50u": {
   "summary": {
    "users": 50,

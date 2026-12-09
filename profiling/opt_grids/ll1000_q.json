@@ -1,0 +1,74 @@
+[
+ {
+  "name": "b192 s360 lr26",
+  "env": {
+   "FSRS_STEPS": 360,
+   "FSRS_BATCH_SIZE": 192,
+   "FSRS_LR": 0.026,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "b192 s380 lr26",
+  "env": {
+   "FSRS_STEPS": 380,
+   "FSRS_BATCH_SIZE": 192,
+   "FSRS_LR": 0.026,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "b192 s400 lr26",
+  "env": {
+   "FSRS_STEPS": 400,
+   "FSRS_BATCH_SIZE": 192,
+   "FSRS_LR": 0.026,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "b192 s400 lr28",
+  "env": {
+   "FSRS_STEPS": 400,
+   "FSRS_BATCH_SIZE": 192,
+   "FSRS_LR": 0.028,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "b192 s420 lr26",
+  "env": {
+   "FSRS_STEPS": 420,
+   "FSRS_BATCH_SIZE": 192,
+   "FSRS_LR": 0.026,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "b160 s420 lr26",
+  "env": {
+   "FSRS_STEPS": 420,
+   "FSRS_BATCH_SIZE": 160,
+   "FSRS_LR": 0.026,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "b224 s360 lr26",
+  "env": {
+   "FSRS_STEPS": 360,
+   "FSRS_BATCH_SIZE": 224,
+   "FSRS_LR": 0.026,
+   "FSRS_N_EPOCHS": 400
+  }
+ },
+ {
+  "name": "b192 s400 lr22",
+  "env": {
+   "FSRS_STEPS": 400,
+   "FSRS_BATCH_SIZE": 192,
+   "FSRS_LR": 0.022,
+   "FSRS_N_EPOCHS": 400
+  }
+ }
+]
