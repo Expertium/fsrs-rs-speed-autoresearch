@@ -123,7 +123,7 @@ def _frontier(ax, cx, cy, xmax):
 
 
 def _star(ax, x: float, y: float, text: str, label: str) -> Line2D:
-    """One yellow star past the last iteration, with its value written above it.
+    """One yellow star past the last iteration, with its value written to its right.
 
     The marker is too big for a legend entry, so the legend gets a small ``Line2D`` proxy
     instead (returned here); the scatter itself stays out of ``get_legend_handles_labels``.
@@ -134,8 +134,8 @@ def _star(ax, x: float, y: float, text: str, label: str) -> Line2D:
         linewidths=1.2, zorder=6,
     )
     ax.annotate(
-        text, (x, y), textcoords="offset points", xytext=(-24, 0),
-        ha="right", va="center", fontsize=15, fontweight="bold",
+        text, (x, y), textcoords="offset points", xytext=(21, 0),
+        ha="left", va="center", fontsize=14, fontweight="bold",
         color=STAR_EDGE, annotation_clip=False,
     )
     return Line2D(
@@ -232,7 +232,7 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
     # The star sits past the last arena iteration: it is not an iteration, it is where the
     # optimizer lands once the training trajectory is allowed to change too.
     show_star = STAR_SPEEDUP is not None and not args.benchmark and not args.no_star
-    star_x = xmax + max(2.5, 0.10 * xspan) if show_star else xmax
+    star_x = xmax + max(2.5, 0.04 * xspan) if show_star else xmax
 
     fig, (ax_sp, ax_t) = plt.subplots(2, 1, figsize=(14, 11), sharex=True)
 
@@ -315,7 +315,7 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
     if show_star:
         yhi = max(yhi, STAR_SPEEDUP)
     # Room above the highest point so its label stays clear of the upper-right legend.
-    pad_top = 0.35 if not args.no_summaries else 0.25
+    pad_top = 0.5 if show_star else (0.35 if not args.no_summaries else 0.25)
     if log:
         ax_sp.set_yscale("log")
         lo, hi = math.log10(min(all_y)), math.log10(yhi)
@@ -374,7 +374,7 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
     x_step = nice_tick_step(max_iter)
     ax_t.xaxis.set_major_locator(ticker.MultipleLocator(x_step))
     ax_t.xaxis.set_major_formatter(ticker.FormatStrFormatter("%d"))
-    x_right = star_x + max(1.5, 0.10 * xspan) if show_star else xmax + xpad_hi
+    x_right = star_x + max(7.5, 0.13 * xspan) if show_star else xmax + xpad_hi
     ax_t.set_xlim(xmin - xpad_lo, x_right)
 
     fig.tight_layout(rect=(0.03, 0.03, 0.98, 0.95))
