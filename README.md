@@ -2,7 +2,7 @@
 
 An **autoresearch loop** that made [FSRS-rs](https://github.com/open-spaced-repetition/fsrs-rs) parameter optimization **about ×510 faster** with the training recipe frozen — same optimizer, same learning rate, epochs, batch size and seed — and **about ×1170 faster** once the optimizer's own hyperparameters were allowed to move. Accuracy stayed where it was. Now Anki users can spend less time watching the optimization progress bar and more time doing reviews.
 
-An AI agent proposes a change, measures it under a strict protocol, and keeps it only if it clears both the speed and the accuracy bars. The FSRS-7 formulas themselves were never touched. A,lot of these improvements have been merged into FSRS-rs ([PR #411](https://github.com/open-spaced-repetition/fsrs-rs/pull/411), [#419](https://github.com/open-spaced-repetition/fsrs-rs/pull/419)). Inspired by AlphaEvolve and [Andrej Karpathy's "autoresearch"](https://github.com/karpathy/autoresearch); see also [my other autoresearch repo](https://github.com/Expertium/fsrs-autoresearch) and an [LLM benchmark based on this repo](https://github.com/Expertium/fsrs-optimizer-bench).
+An AI agent proposes a change, measures it under a strict protocol, and keeps it only if it clears both the speed and the accuracy bars. The FSRS-7 formulas themselves were never touched. A lot of these improvements have been merged into FSRS-rs ([PR #411](https://github.com/open-spaced-repetition/fsrs-rs/pull/411), [#419](https://github.com/open-spaced-repetition/fsrs-rs/pull/419)). Inspired by AlphaEvolve and [Andrej Karpathy's "autoresearch"](https://github.com/karpathy/autoresearch); see also [my other autoresearch repo](https://github.com/Expertium/fsrs-autoresearch) and an [LLM benchmark based on this repo](https://github.com/Expertium/fsrs-optimizer-bench).
 
 [![Campaign progress: cumulative median speedup (top) and median per-user optimizer time (bottom) vs iteration](result/history_plot.png)](result/history_plot.png)
 
@@ -22,7 +22,7 @@ Median user, 1000-user split of [anki-revlogs-10k](https://huggingface.co/datase
 | **code only** — the training trajectory is untouched | **×510** | 0.3177 |
 | **+ retuned hyperparameters** — NAdam instead of Adam, lr 0.0118 → 0.024, batch 512 → 192, a 400-step per-user budget instead of a pass count, decoupled anchor decay instead of an L2 gradient term | **×1170** | 0.3176 |
 
-The first row shows the results of the campaign run under the original training recipe; the second row shows thenresults after re-tuning the hyperparameters of the optimizer, which changes the training trajectory but not FSRS formulas.
+The first row shows the results of the campaign run under the original training recipe; the second row shows the results after re-tuning the hyperparameters of the optimizer, which changes the training trajectory but not FSRS formulas.
 In the code-only era the big wins were a hand-written analytic gradient instead of autodiff, SIMD across eight cards, one expanding-window pass instead of per-prefix re-runs, and a batch plan built once and shared by two threads; [`DETAILS.md`](DETAILS.md) has the full story. On this machine the median user's optimizer call went from roughly 3 s to 2.6 ms.
 
 ## How a change gets accepted
