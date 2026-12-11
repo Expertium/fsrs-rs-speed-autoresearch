@@ -9,7 +9,7 @@ An AI agent proposes a change, measures it under a strict protocol, and keeps it
 Logarithmic Y axes:
 [![The same two panels with logarithmic y axes](result/history_plot_log.png)](result/history_plot_log.png)
 
-*Green: one point per accepted change, each timed against the then-current champion, compounded into a cumulative speedup (top) and the median per-user time it was measured at (bottom). The **yellow star** marks the second row of the table below: the same optimizer with its hyperparameters retuned.*
+*Green: one point per accepted change, each timed against the then-current champion, compounded into a cumulative speedup (top) and the median per-user time it was measured at (bottom). The **yellow star** marks the second row of the table below: the same optimizer with its hyperparameters retuned. The curve compounds the campaign's own per-change ratios, so it ends at ×466 — about a tenth below the table's direct end-to-end figures, which include a ×1.37 model port that is not an arena iteration.*
 
 > **Working on this repo (human or AI)? Read [`CLAUDE.md`](CLAUDE.md) first** — the authoritative spec: goal, protocol, constraints, acceptance bars, code map and profiling findings. [`DETAILS.md`](DETAILS.md) is the long-form record: the paired timing protocol, why the compounded product is slightly optimistic, the measurements behind every number above, and every negative result.
 
