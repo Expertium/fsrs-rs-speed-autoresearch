@@ -49,6 +49,7 @@ import matplotlib
 matplotlib.use("Agg")  # headless: render straight to a file, no display needed
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
+from matplotlib.lines import Line2D
 
 REPO = Path(__file__).resolve().parent
 HISTORY = REPO / "result" / "history.jsonl"
@@ -121,18 +122,35 @@ def _frontier(ax, cx, cy, xmax):
     )
 
 
-def _star(ax, x: float, y: float, text: str, label: str) -> None:
-    """One yellow star past the last iteration, with its value written above it."""
+def _star(ax, x: float, y: float, text: str, label: str) -> Line2D:
+    """One yellow star past the last iteration, with its value written above it.
+
+    The marker is too big for a legend entry, so the legend gets a small ``Line2D`` proxy
+    instead (returned here); the scatter itself stays out of ``get_legend_handles_labels``.
+    """
     ax.axvline(x, color=STAR_FILL, lw=1.2, ls=":", zorder=2)
     ax.scatter(
         [x], [y], marker="*", s=620, c=STAR_FILL, edgecolors=STAR_EDGE,
-        linewidths=1.2, zorder=6, label=label,
+        linewidths=1.2, zorder=6,
     )
     ax.annotate(
-        text, (x, y), textcoords="offset points", xytext=(0, 13),
-        ha="center", va="bottom", fontsize=15, fontweight="bold",
+        text, (x, y), textcoords="offset points", xytext=(-24, 0),
+        ha="right", va="center", fontsize=15, fontweight="bold",
         color=STAR_EDGE, annotation_clip=False,
     )
+    return Line2D(
+        [], [], marker="*", linestyle="none", markersize=13,
+        color=STAR_FILL, markeredgecolor=STAR_EDGE, label=label,
+    )
+
+
+def _legend(ax, *extra: Line2D) -> None:
+    """Legend from the plotted artists, plus any star proxies, in the upper right."""
+    handles, labels = ax.get_legend_handles_labels()
+    for handle in extra:
+        handles.append(handle)
+        labels.append(handle.get_label())
+    ax.legend(handles, labels, loc="upper right", framealpha=0.9)
 
 
 def nice_tick_step(max_iter: int) -> int:
@@ -237,8 +255,9 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
 
     _frontier(ax_sp, cx, cy, xmax)
 
+    star_handle = None
     if show_star:
-        _star(
+        star_handle = _star(
             ax_sp, star_x, STAR_SPEEDUP,
             f"\u00d7{STAR_SPEEDUP:,.0f}",
             f"{STAR_LABEL} (\u00d7{STAR_SPEEDUP:,.0f})",
@@ -289,7 +308,7 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
         fontsize=17,
     )
     ax_sp.grid(True, alpha=0.25)
-    ax_sp.legend(loc="upper right", framealpha=0.9)
+    _legend(ax_sp, *([star_handle] if star_handle is not None else []))
 
     all_y = cy + [1.0] + [p[1] for p in reject_pts]
     ylo, yhi = min(cy + [1.0]), max(cy + [1.0])
@@ -325,8 +344,9 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
 
     _frontier(ax_t, [r["iteration"] for r in champs], [r["time_after"] for r in champs], xmax)
 
+    time_handle = None
     if show_star and STAR_TIME_MS is not None:
-        _star(
+        time_handle = _star(
             ax_t, star_x, STAR_TIME_MS,
             f"{STAR_TIME_MS:.2f} ms",
             f"{STAR_LABEL} ({STAR_TIME_MS:.2f} ms)",
@@ -341,7 +361,7 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
         color="0.40",
     )
     ax_t.grid(True, alpha=0.25)
-    ax_t.legend(loc="upper right", framealpha=0.9)
+    _legend(ax_t, *([time_handle] if time_handle is not None else []))
     if log:
         ax_t.set_yscale("log")
         lo, hi = math.log10(tmin), math.log10(tmax)
