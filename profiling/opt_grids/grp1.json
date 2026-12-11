@@ -1,0 +1,19 @@
+[
+  {"name": "e5 n44 l2.5", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1}},
+  {"name": "e5 n44 l2.35", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1167, "FSRS_NESTEROV": 1}},
+  {"name": "e5 n44 l2.65", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.2167, "FSRS_NESTEROV": 1}},
+  {"name": "e5 b256 n44 l2.5", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_BATCH_SIZE": 256}},
+  {"name": "e5 b256 n36 l2.5", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.036, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_BATCH_SIZE": 256}},
+  {"name": "e5 g2-1-1", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_GRPLR": "2,1,1"}},
+  {"name": "e5 g1-2-1", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_GRPLR": "1,2,1"}},
+  {"name": "e5 g1-1-2", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_GRPLR": "1,1,2"}},
+  {"name": "e5 g2-1-2", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_GRPLR": "2,1,2"}},
+  {"name": "e5 g.5-1-.5", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1, "FSRS_GRPLR": "0.5,1,0.5"}},
+
+  {"name": "e4 n56", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.056, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e4 n52 l2.8", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.052, "FSRS_L2": 0.2667, "FSRS_NESTEROV": 1}},
+  {"name": "e4 n56 l2.6", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.056, "FSRS_L2": 0.2, "FSRS_NESTEROV": 1}},
+  {"name": "e4 g2-1-1", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.052, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1, "FSRS_GRPLR": "2,1,1"}},
+  {"name": "e4 g1-2-1", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.052, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1, "FSRS_GRPLR": "1,2,1"}},
+  {"name": "e4 g1-1-2", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.052, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1, "FSRS_GRPLR": "1,1,2"}}
+]

@@ -1,0 +1,23 @@
+[
+  {"name": "e8 lr4", "env": {"FSRS_N_EPOCHS": 8, "FSRS_LR": 0.0472}},
+  {"name": "e8 lr5", "env": {"FSRS_N_EPOCHS": 8, "FSRS_LR": 0.0590}},
+  {"name": "e7 lr4", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.0472}},
+  {"name": "e7 lr5", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.0590}},
+  {"name": "e7 lr6", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.0708}},
+  {"name": "e7 lr8", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.0944}},
+  {"name": "e6 lr4", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.0472}},
+  {"name": "e6 lr5", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.0590}},
+  {"name": "e6 lr6", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.0708}},
+  {"name": "e6 lr8", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.0944}},
+  {"name": "e5 lr5", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.0590}},
+  {"name": "e5 lr6", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.0708}},
+  {"name": "e5 lr8", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.0944}},
+  {"name": "e4 lr6", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.0708}},
+  {"name": "e4 lr8", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.0944}},
+
+  {"name": "e6 lr5 b256", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.0590, "FSRS_BATCH_SIZE": 256}},
+  {"name": "e6 lr5 b128", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.0590, "FSRS_BATCH_SIZE": 128}},
+  {"name": "e5 lr5 b256", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.0590, "FSRS_BATCH_SIZE": 256}},
+  {"name": "e5 lr6 b256", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.0708, "FSRS_BATCH_SIZE": 256}},
+  {"name": "e7 lr5 b1024", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.0590, "FSRS_BATCH_SIZE": 1024}}
+]

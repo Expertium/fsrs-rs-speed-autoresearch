@@ -1,0 +1,20 @@
+[
+  {"name": "e6 lr44 l2.7", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333}},
+  {"name": "e6 c44", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_SCHED": "const"}},
+  {"name": "e6 w44", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_SCHED": "wsd"}},
+  {"name": "e6 wc44", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_SCHED": "wsdc"}},
+  {"name": "e6 inv44", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_SCHED": "inv"}},
+  {"name": "e6 n44", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e6 c44 n", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_SCHED": "const", "FSRS_NESTEROV": 1}},
+  {"name": "e6 c44 e95", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_SCHED": "const", "FSRS_EMA": 0.95}},
+  {"name": "e6 c44 e98", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_SCHED": "const", "FSRS_EMA": 0.98}},
+  {"name": "e6 w44 e95", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_SCHED": "wsd", "FSRS_EMA": 0.95}},
+  {"name": "e6 cos44 e95", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_EMA": 0.95}},
+  {"name": "e6 c44 n e95", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_SCHED": "const", "FSRS_NESTEROV": 1, "FSRS_EMA": 0.95}},
+
+  {"name": "e5 lr42 l2.7", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.042, "FSRS_L2": 0.2333}},
+  {"name": "e5 c42", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.042, "FSRS_L2": 0.2333, "FSRS_SCHED": "const"}},
+  {"name": "e5 c42 e95", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.042, "FSRS_L2": 0.2333, "FSRS_SCHED": "const", "FSRS_EMA": 0.95}},
+  {"name": "e5 w42 e95", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.042, "FSRS_L2": 0.2333, "FSRS_SCHED": "wsd", "FSRS_EMA": 0.95}},
+  {"name": "e5 c42 n", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.042, "FSRS_L2": 0.2333, "FSRS_SCHED": "const", "FSRS_NESTEROV": 1}}
+]

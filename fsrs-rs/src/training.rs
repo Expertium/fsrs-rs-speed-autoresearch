@@ -23,7 +23,7 @@ use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 mod training_v7 {
@@ -33,6 +33,21 @@ pub(crate) const PARAM_LEN: usize = 34;
 pub(crate) const PENALTY_W_1: f64 = 0.5;
 pub(crate) const PENALTY_W_2: f64 = 0.0015;
 pub(crate) const PENALTY_W_L2: f64 = 0.3333;
+/// Shipped anchor strength for the COUPLED anchor (a gradient term). 0 = off: at the shipped
+/// four-epoch budget the decoupled decay below beats it by -1.6e-4 mean LogLoss, because Adam's
+/// per-parameter 1/sqrt(v) normalization makes a coupled anchor pull hardest exactly on the
+/// parameters the data constrains least. FSRS_L2 restores the old behaviour.
+pub(crate) const PENALTY_W_L2_SHIPPED: f64 = 0.0;
+/// Shipped DECOUPLED anchor decay (AdamW-style: applied to the weights, not the gradient), toward
+/// the initial parameters, scaled per parameter by 1/sigma^2. 8e-4 is the middle of a flat optimum
+/// (6e-4 / 8e-4 / 1e-3 differ by 3e-5 mean LogLoss); 3e-3 and 2.4e-3 are clearly worse.
+pub(crate) const WD_SHIPPED: f64 = 0.0008;
+/// Shipped optimizer-step budget per user. On the 1000-user frontier every point below still beats
+/// the 9-epoch champion's mean LogLoss (0.317705): 400 steps x 192 cards ships (0.317581 at
+/// x2.28 paired), 340 x 256 is 4% slower with a lower loss (0.317479), 400 x 256 gives 0.317113 at
+/// x2.17, and 320 x 256 gives 0.317602 at x2.34 but is only 1.5e-4 from the gate.
+/// FSRS_STEPS=0 restores pure epoch counting.
+pub(crate) const MAX_STEPS_SHIPPED: usize = 400;
 pub(crate) const PENALTY_N_REVIEWS: usize = 10;
 pub(crate) const PENALTY_TARGET_DR: f32 = 0.90;
 pub(crate) const PENALTY_TARGET_DRS: [f32; 1] = [0.99];
@@ -586,7 +601,7 @@ pub(crate) fn maybe_schedule_penalty_value_and_grad(
 
 type B = NdArray<f32>;
 
-const L2_PENALTY_WEIGHT: f64 = training_v7::PENALTY_W_L2;
+const L2_PENALTY_WEIGHT: f64 = training_v7::PENALTY_W_L2_SHIPPED;
 const PENALTY_GRAD_LEN: usize = training_v7::GRAD_LEN;
 
 // Adam hyperparameters — MUST equal the AdamConfig built in compute_parameters()/benchmark().
@@ -1186,13 +1201,22 @@ pub(crate) struct TrainingConfig {
     pub optimizer: AdamConfig,
     #[config(default = false)]
     pub enable_sched_penalties: bool,
-    #[config(default = 9)]
+    // Now only a CAP on the epoch loop, not the stopping rule: MAX_STEPS_SHIPPED stops training
+    // first for every collection big enough to need fewer than 256 passes. It is high enough that
+    // the budget, not the cap, decides for anything above ~2 batches per epoch.
+    #[config(default = 256)]
     pub num_epochs: usize,
-    #[config(default = 512)]
+    // 192, not the historical 512. With a step budget the batch size is mostly a cost knob (cost
+    // ~ steps x batch), and 192 x 400 is the cheapest point that still reaches the champion's mean
+    // LogLoss. Smaller is cheaper still but noisier per step: 128 x 400 is 13% faster and 5e-4
+    // worse, and 64 x 800 does not catch up either.
+    #[config(default = 192)]
     pub batch_size: usize,
     #[config(default = 2023)]
     pub seed: u64,
-    #[config(default = 0.0118)]
+    // 0.024, not 0.0118 (2026-12-08): the old value was ~2x undertuned — at nine epochs it was
+    // still short of the loss 0.024 reaches in four. See the campaign log in DETAILS.md.
+    #[config(default = 0.024)]
     pub learning_rate: f64,
     #[config(default = 1024)]
     pub max_seq_len: usize,
@@ -1817,8 +1841,10 @@ impl CardedPlan {
         let seq = batch.iter().map(|&ci| self.cards[ci].full_len as usize).max().unwrap_or(0);
         let mut th = vec![0.0f32; seq * bsz];
         let mut rh = vec![0.0f32; seq * bsz];
-        // Signed weights (analytic::signed_weight): their sign bits are the labels.
-        let mut wts = vec![-0.0f32; seq * bsz];
+        // Signed weights (analytic::signed_weight): their sign bits are the labels. A padded lane
+        // keeps +0.0, which the kernel reads as |swt| = 0, so the allocation can be plain zeroed
+        // memory (no fill pass) and "bits == 0" marks a row that is not a scored prediction.
+        let mut wts = vec![0.0f32; seq * bsz];
         let mut predictions = 0;
         // One independent load from each card's review buffer first (the cache misses overlap).
         let touch = batch.iter().fold(0u32, |a, &ci| {
@@ -1828,22 +1854,49 @@ impl CardedPlan {
         for (c, &ci) in batch.iter().enumerate() {
             let card = &self.cards[ci];
             let reviews = src.card_reviews(card);
-            for (t, r) in reviews.iter().enumerate() {
-                th[t * bsz + c] = r.delta_t.max(0.0);
-                rh[t * bsz + c] = r.rating as f32;
-            }
-            // The card's steps, last item first. Two items of one card with the same step (not in
-            // real data) share one slot: the later item's weight stays, as in input order. Only the
-            // arena has spans; the prefix-items path walks `link` and has none.
-            let span = match src {
-                PlanSource::Arena(_) => (self.step_offsets[2 * ci], self.step_offsets[2 * ci + 1]),
-                PlanSource::Items(_) => (0, 0),
-            };
-            for (t, idx) in src.steps(card, &self.link, span) {
-                let slot = &mut wts[t * bsz + c];
-                if slot.to_bits() == (-0.0f32).to_bits() {
-                    let label = if reviews[t].rating == 1 { 0.0 } else { 1.0 };
-                    *slot = crate::analytic::signed_weight(weight(idx, length), label);
+            let mut o = c;
+            match src {
+                // The arena's steps are stored card-grouped and ascending in t, so the delta/rating
+                // write and the weight write are ONE walk over the card's rows: no second pass, no
+                // per-slot index multiply, no re-read of the rating. Two steps on one row (not in
+                // real data) keep the LAST one's weight, as input order did.
+                PlanSource::Arena(arena) => {
+                    let (lo, hi) = (
+                        self.step_offsets[2 * ci] as usize,
+                        self.step_offsets[2 * ci + 1] as usize,
+                    );
+                    let mut p = lo;
+                    for (t, r) in reviews.iter().enumerate() {
+                        th[o] = r.delta_t.max(0.0);
+                        rh[o] = r.rating as f32;
+                        let mut rank = usize::MAX;
+                        while p < hi && arena.step_t[p] as usize <= t {
+                            if arena.step_t[p] as usize == t {
+                                rank = arena.step_rank[p] as usize;
+                            }
+                            p += 1;
+                        }
+                        if rank != usize::MAX {
+                            let label = if r.rating == 1 { 0.0 } else { 1.0 };
+                            wts[o] = crate::analytic::signed_weight(weight(rank, length), label);
+                        }
+                        o += bsz;
+                    }
+                }
+                // The prefix-items path walks a `link` chain (last item first) and has no spans.
+                PlanSource::Items(_) => {
+                    for r in reviews {
+                        th[o] = r.delta_t.max(0.0);
+                        rh[o] = r.rating as f32;
+                        o += bsz;
+                    }
+                    for (t, idx) in src.steps(card, &self.link, (0, 0)) {
+                        let slot = &mut wts[t * bsz + c];
+                        if slot.to_bits() == 0 {
+                            let label = if reviews[t].rating == 1 { 0.0 } else { 1.0 };
+                            *slot = crate::analytic::signed_weight(weight(idx, length), label);
+                        }
+                    }
                 }
             }
             predictions += card.n_preds as usize;
@@ -1868,8 +1921,8 @@ fn build_host_batches_carded(
     ((0..plan.bounds.len()).map(|b| plan.layout(&src, b, &weight)).collect(), plan.n_preds)
 }
 
-/// train()'s batches: already laid out (plain path), or a windowed plan that train()'s second
-/// thread lays out (it owns the prefix-items and frees them afterwards).
+/// train()'s batches: already laid out (plain path), or a windowed plan whose batches train()'s
+/// two threads lay out as they are needed.
 enum TrainBatches {
     Built(Vec<BatchHost>),
     Planned(CardedPlan, PlanSource),
@@ -1963,12 +2016,13 @@ struct GradShared<'a> {
     /// The prefix-items, once the helper has laid out every batch: freed a block at a time by a
     /// thread that would otherwise wait (see free_some).
     trash: Mutex<Vec<FSRSItem>>,
+    /// Per-batch layout claim: 0 = nobody has started it, 1 = in progress, 2 = built. BOTH threads
+    /// build batches (the helper in epoch-1 order, the main thread just-in-time for the batch it is
+    /// about to train on), so a claim keeps them from building the same batch twice.
+    claimed: &'a [AtomicU8],
 }
 
 const JOB_STOP: u64 = u64::MAX;
-
-/// The windowed plan and its review source, handed from the main thread to the helper.
-type Planned = Mutex<Option<(CardedPlan, PlanSource)>>;
 
 /// A thread's reusable per-step cache slots for the 8-lane and the 4-lane kernels.
 type Caches = (Vec<crate::analytic::Step8>, Vec<crate::analytic::k4::Step8>);
@@ -2026,19 +2080,31 @@ impl GradShared<'_> {
         }
     }
 
-    /// The second thread: lay out the windowed batches in the order training first uses them, free
-    /// the prefix-items, then help with every published job. It takes the plan and the items once
-    /// the main thread has laid out its lead batches (it holds the lock until then).
-    fn helper(&self, planned: &Planned, first_order: &[usize], weight: impl Fn(usize, f32) -> f32) {
-        let (plan, src) = planned.lock().unwrap().take().expect("the plan");
+    /// The second thread: lay out the windowed batches in the order training first uses them
+    /// (skipping any the main thread claimed and built itself), then help with every published
+    /// job. The plan and its review source stay owned by train(), so both threads borrow them.
+    fn helper(
+        &self,
+        plan: &CardedPlan,
+        src: &PlanSource,
+        first_order: &[usize],
+        weight: impl Fn(usize, f32) -> f32,
+    ) {
+        let t_layout = std::time::Instant::now();
+        let mut n_layout = 0usize;
         for &b in first_order {
-            let _ = self.host[b].set(plan.layout(&src, b, &weight));
+            if self.claimed[b].compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+                let _ = self.host[b].set(plan.layout(src, b, &weight));
+                self.claimed[b].store(2, Ordering::Release);
+                n_layout += 1;
+            }
         }
-        match src {
-            // Hand the prefix-items to the trash so a waiting thread can free them in its idle time.
-            PlanSource::Items(items) => *self.trash.lock().unwrap() = items,
-            // The arena is a handful of large buffers: one free each, right here.
-            PlanSource::Arena(_) => {}
+        if std::env::var_os("FSRS_PROFILE").is_some() {
+            eprintln!(
+                "PROFILE layout_helper_ms={:.4} batches={}",
+                t_layout.elapsed().as_secs_f64() * 1000.0,
+                n_layout
+            );
         }
         let mut caches = (Vec::new(), Vec::new());
         let mut seen = 0u32;
@@ -2090,7 +2156,23 @@ fn train<B: AutodiffBackend>(
     // windowed batches (whole cards never split, so batches under-fill) — the schedule then hit
     // zero before training ended and bounced back up (torch cosine is periodic past t_max) for
     // the tail steps.
-    let iterations = n_train_batches * config.num_epochs;
+    // Stopping rule: a fixed number of optimizer STEPS per user, not a fixed number of passes over
+    // the data. Collections differ 1000x in size (1191 to 1 351 847 predictions in the 1000-user
+    // benchmark), so a pass count gave the smallest 20 steps and the largest 20 000. Equal steps per
+    // user is both cheaper in total and more accurate on the mean (0.317113 vs 0.317545 at the same
+    // median time): the small collections stop being starved, the huge ones stop being
+    // over-trained. FSRS_STEPS=0 falls back to plain epoch counting. This is also the cosine
+    // horizon, so every user anneals over the same number of steps.
+    let max_steps = std::env::var("FSRS_STEPS")
+        .ok()
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .unwrap_or(training_v7::MAX_STEPS_SHIPPED);
+    let epochs_available = n_train_batches * config.num_epochs;
+    let iterations = if max_steps > 0 {
+        max_steps.min(epochs_available)
+    } else {
+        epochs_available
+    };
     // Replicates ShuffleDataLoader's RNG (StdRng::seed_from_u64(seed), advanced one shuffle per
     // epoch) so the per-epoch batch order is byte-identical to the old dataloader path.
     let mut shuffle_rng = StdRng::seed_from_u64(config.seed);
@@ -2098,6 +2180,10 @@ fn train<B: AutodiffBackend>(
     // helper lays the windowed batches out in this order.
     let mut first_order: Vec<usize> = (0..n_train_batches).collect();
     first_order.shuffle(&mut shuffle_rng.clone());
+    // Only the first `iterations` batches of the epoch-1 order are ever reached (the step budget
+    // stops training earlier), so a collection with more batches than steps would lay out the tail
+    // for nothing. The 1000-user benchmark reaches 10x more batches than steps on its biggest users.
+    first_order.truncate(iterations.min(first_order.len()));
 
     let mut lr_scheduler = CosineAnnealingLR::init(iterations as f64, config.learning_rate);
     let interrupter = TrainingInterrupter::new();
@@ -2132,12 +2218,29 @@ fn train<B: AutodiffBackend>(
         .ok()
         .and_then(|s| s.trim().parse::<f32>().ok())
         .unwrap_or(ADAM_BETA2);
+    // NAdam's bias-corrected lookahead is the shipped default (worth -1.4e-4 at five epochs and
+    // -5e-5 at four); FSRS_NESTEROV=0 restores plain Adam.
+    let nesterov = std::env::var("FSRS_NESTEROV").map_or(true, |v| v.trim() != "0");
     // TUNER L2-strength override (hp_tune per-cell fine tune). Default to the shipped const so
     // production (no env) is bit-for-bit; read once here, used as the L2 penalty weight below.
     let l2_weight = std::env::var("FSRS_L2")
         .ok()
         .and_then(|s| s.trim().parse::<f64>().ok())
         .unwrap_or(L2_PENALTY_WEIGHT);
+    // TUNER decoupled-anchor override; FSRS_WD=0 disables the anchor entirely.
+    let wd = std::env::var("FSRS_WD")
+        .ok()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .unwrap_or(training_v7::WD_SHIPPED);
+    // Per-parameter decay vectors for the vectorized step below (padding lanes stay 0, so the
+    // update leaves them alone): decay_k = wd / sigma^2, decay_init = the anchor's centre.
+    let mut decay_init = [0.0f32; 40];
+    let mut decay_k = [0.0f32; 40];
+    for (i, (d, k)) in decay_init.iter_mut().zip(decay_k.iter_mut()).enumerate().take(34) {
+        let sigma = training_v7::PARAMS_STDDEV[i] as f64;
+        *d = init_w_vec[i];
+        *k = (wd / (sigma * sigma)) as f32;
+    }
 
     // PROFILING-ONLY (default off => shipped path bit-for-bit): when FSRS_VALIDATE is set, re-run
     // the per-epoch validation forward that the finished-model port removed (training.rs end note),
@@ -2152,6 +2255,7 @@ fn train<B: AutodiffBackend>(
     let profile = std::env::var_os("FSRS_PROFILE").is_some();
     let tick = || profile.then(std::time::Instant::now);
     let secs = |t: Option<std::time::Instant>| t.map_or(0.0, |t| t.elapsed().as_secs_f64());
+    let claimed: Vec<AtomicU8> = (0..n_train_batches).map(|_| AtomicU8::new(0)).collect();
     let shared = GradShared {
         host: &train_host,
         job: AtomicU64::new(0),
@@ -2160,32 +2264,33 @@ fn train<B: AutodiffBackend>(
         out: (0..max_bsz / 8).map(|_| std::array::from_fn(|_| AtomicU64::new(0))).collect(),
         ready: (0..max_bsz / 8).map(|_| AtomicU32::new(0)).collect(),
         trash: Mutex::new(Vec::new()),
+        claimed: &claimed,
     };
-    let planned: Option<Planned> = match batches {
+    let planned: Option<(CardedPlan, PlanSource)> = match batches {
         TrainBatches::Built(host) => {
             for (slot, hb) in train_host.iter().zip(host) {
                 let _ = slot.set(hb);
             }
             None
         }
-        TrainBatches::Planned(plan, src) => Some(Mutex::new(Some((plan, src)))),
+        TrainBatches::Planned(plan, src) => Some((plan, src)),
     };
     let mut caches = (Vec::new(), Vec::new());
     let mut seq = 0u32;
+    let weight = recency_weight_tuned();
     std::thread::scope(|scope| {
-    if let Some(planned) = &planned {
+    if let Some((plan, src)) = &planned {
         // The first batches are laid out here, after the spawn: the helper thread takes ~0.1 ms to
-        // start.
-        let weight = recency_weight_tuned();
+        // start. The rest is the helper's, except that the main thread builds (instead of waiting
+        // on) any batch the helper has not reached yet -- see the wait loop below.
         let lead = first_order.len().min(2);
-        let guard = planned.lock().unwrap();
-        let (shared, rest) = (&shared, &first_order[lead..]);
-        scope.spawn(move || shared.helper(planned, rest, weight));
-        let (plan, src) = guard.as_ref().expect("the plan");
         for &b in &first_order[..lead] {
+            claimed[b].store(1, Ordering::Relaxed);
             let _ = train_host[b].set(plan.layout(src, b, &weight));
+            claimed[b].store(2, Ordering::Release);
         }
-        drop(guard);
+        let (shared, rest) = (&shared, &first_order[lead..]);
+        scope.spawn(move || shared.helper(plan, src, rest, weight));
     }
     for epoch in 1..=config.num_epochs {
         // Replicate the dataloader's per-epoch shuffle (one shuffle of [0, n_batches) per epoch).
@@ -2195,10 +2300,29 @@ fn train<B: AutodiffBackend>(
         for &bi in &order {
             iteration += 1;
             // Laid out by the helper, normally well ahead of use (only the first batch is waited on).
+            if adam_t as usize >= iterations {
+                break;
+            }
             let hb = loop {
                 match train_host[bi].get() {
                     Some(hb) => break hb,
-                    None => std::hint::spin_loop(),
+                    // Not built yet: build it here rather than spin. The helper is ~1.4x slower per
+                    // batch than this thread is per step, so in the first pass it falls behind and
+                    // this thread would idle. `claimed` makes the two threads take different
+                    // batches, so no layout is ever done twice.
+                    None => {
+                        if claimed[bi]
+                            .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+                            .is_ok()
+                        {
+                            if let Some((plan, src)) = &planned {
+                                let _ = train_host[bi].set(plan.layout(src, bi, &weight));
+                            }
+                            claimed[bi].store(2, Ordering::Release);
+                        } else {
+                            std::hint::spin_loop();
+                        }
+                    }
                 }
             };
             let real_batch_size = hb.real_batch_size;
@@ -2226,14 +2350,20 @@ fn train<B: AutodiffBackend>(
             let lr = LrScheduler::step(&mut lr_scheduler);
             let progress = Progress::new(iteration, n_train_batches);
             let _tp = tick();
-            let mut manual_grad = l2_penalty(
-                w_vec,
-                &init_w_vec,
-                real_batch_size,
-                total_size,
-                l2_weight,
-                &training_v7::PARAMS_STDDEV,
-            );
+            // The coupled anchor is off in the shipped config (L2_PENALTY_WEIGHT = 0), so skip its
+            // 34-parameter gradient entirely; FSRS_L2 turns it back on for the tuner.
+            let mut manual_grad: [f32; 34] = if l2_weight == 0.0 {
+                [0.0; 34]
+            } else {
+                l2_penalty(
+                    w_vec,
+                    &init_w_vec,
+                    real_batch_size,
+                    total_size,
+                    l2_weight,
+                    &training_v7::PARAMS_STDDEV,
+                )
+            };
             if config.enable_sched_penalties {
                 // (Off by default; then its gradient is all zeros and adding it is a no-op.)
                 let (_schedule_value, schedule_grad) = schedule_penalty(w_vec, real_batch_size, true);
@@ -2294,6 +2424,9 @@ fn train<B: AutodiffBackend>(
             adam_t += 1;
             let bc1 = 1.0f32 - beta1.powi(adam_t);
             let bc2 = 1.0f32 - beta2.powi(adam_t);
+            // NAdam: bias-correct the momentum with the NEXT step's denominator, so the update
+            // leans on the gradient about to be seen as well as the one just used.
+            let bc1_next = 1.0f32 - beta1.powi(adam_t + 1);
             let f1 = 1.0f32 - beta1;
             let f2 = 1.0f32 - beta2;
             let lr_f32 = lr as f32;
@@ -2309,9 +2442,16 @@ fn train<B: AutodiffBackend>(
                 let g = ld(&gp);
                 let m = ld(&adam_m) * k(beta1) + g * k(f1);
                 let v = ld(&adam_v) * k(beta2) + g * g * k(f2);
-                let m_hat = m / k(bc1);
+                let m_hat = if nesterov {
+                    m / k(bc1_next) * k(beta1) + g / k(bc1) * k(f1)
+                } else {
+                    m / k(bc1)
+                };
                 let v_hat = v / k(bc2);
-                let w = ld(&wp) - k(lr_f32) * (m_hat / (v_hat.sqrt() + k(ADAM_EPS)));
+                let w0 = ld(&wp);
+                let w = w0
+                    - k(lr_f32) * (m_hat / (v_hat.sqrt() + k(ADAM_EPS)))
+                    - k(lr_f32) * ld(&decay_k) * (w0 - ld(&decay_init));
                 adam_m[r.clone()].copy_from_slice(&m.to_array());
                 adam_v[r.clone()].copy_from_slice(&v.to_array());
                 wp[r].copy_from_slice(&w.to_array());
@@ -2332,7 +2472,7 @@ fn train<B: AutodiffBackend>(
             }
         }
 
-        if interrupter.should_stop() {
+        if interrupter.should_stop() || adam_t as usize >= iterations {
             break;
         }
 

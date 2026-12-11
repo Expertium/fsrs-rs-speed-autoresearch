@@ -1,0 +1,21 @@
+[
+  {"name": "e6 n44", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e6 n44 l2.85", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2833, "FSRS_NESTEROV": 1}},
+  {"name": "e6 n48", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.048, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e6 n52", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.052, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e6 n44 b1.8", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1, "FSRS_BETA1": 0.80}},
+  {"name": "e6 n44 b1.9", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1, "FSRS_BETA1": 0.90}},
+  {"name": "e6 n44 b2.99", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1, "FSRS_BETA2": 0.99}},
+
+  {"name": "e5 n40", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.040, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e5 n42", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.042, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e5 n44", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e5 n46", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.046, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e5 n44 l2.5", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1}},
+  {"name": "e5 n44 l2.85", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_L2": 0.2833, "FSRS_NESTEROV": 1}},
+  {"name": "e5 n44 l2=1", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_NESTEROV": 1}},
+
+  {"name": "e4 n52", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.052, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e4 n60", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.060, "FSRS_L2": 0.2333, "FSRS_NESTEROV": 1}},
+  {"name": "e4 n52 l2.5", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.052, "FSRS_L2": 0.1667, "FSRS_NESTEROV": 1}}
+]

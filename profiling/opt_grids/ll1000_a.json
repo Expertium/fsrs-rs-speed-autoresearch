@@ -1,0 +1,14 @@
+[
+  {"name": "e6 lr44 l2.5", "env": {"FSRS_N_EPOCHS": 6}},
+  {"name": "e7 lr44 l2.5", "env": {"FSRS_N_EPOCHS": 7}},
+  {"name": "e8 lr44 l2.5", "env": {"FSRS_N_EPOCHS": 8}},
+  {"name": "e5 lr36 l2.5", "env": {"FSRS_LR": 0.036}},
+  {"name": "e5 lr30 l2.5", "env": {"FSRS_LR": 0.030}},
+  {"name": "e6 lr36 l2.5", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.036}},
+  {"name": "e7 lr36 l2.5", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.036}},
+  {"name": "e5 lr44 l2=1", "env": {"FSRS_L2": 0.3333}},
+  {"name": "e6 lr44 l2=1", "env": {"FSRS_N_EPOCHS": 6, "FSRS_L2": 0.3333}},
+  {"name": "e7 lr44 l2=1", "env": {"FSRS_N_EPOCHS": 7, "FSRS_L2": 0.3333}},
+  {"name": "e5 lr36 l2=1", "env": {"FSRS_LR": 0.036, "FSRS_L2": 0.3333}},
+  {"name": "e9 lr22 l2=1", "env": {"FSRS_N_EPOCHS": 9, "FSRS_LR": 0.022, "FSRS_L2": 0.3333}}
+]

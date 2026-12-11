@@ -1,0 +1,29 @@
+[
+  {"name": "e9 lr1.0", "env": {"FSRS_N_EPOCHS": 9}},
+  {"name": "e9 lr1.5", "env": {"FSRS_N_EPOCHS": 9, "FSRS_LR": 0.0177}},
+  {"name": "e9 lr2.0", "env": {"FSRS_N_EPOCHS": 9, "FSRS_LR": 0.0236}},
+  {"name": "e9 lr3.0", "env": {"FSRS_N_EPOCHS": 9, "FSRS_LR": 0.0354}},
+  {"name": "e9 lr0.6", "env": {"FSRS_N_EPOCHS": 9, "FSRS_LR": 0.00708}},
+
+  {"name": "e8 lr1.0", "env": {"FSRS_N_EPOCHS": 8}},
+  {"name": "e8 lr1.5", "env": {"FSRS_N_EPOCHS": 8, "FSRS_LR": 0.0177}},
+  {"name": "e8 lr2.0", "env": {"FSRS_N_EPOCHS": 8, "FSRS_LR": 0.0236}},
+  {"name": "e8 lr3.0", "env": {"FSRS_N_EPOCHS": 8, "FSRS_LR": 0.0354}},
+
+  {"name": "e7 lr1.0", "env": {"FSRS_N_EPOCHS": 7}},
+  {"name": "e7 lr1.5", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.0177}},
+  {"name": "e7 lr2.0", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.0236}},
+  {"name": "e7 lr3.0", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.0354}},
+  {"name": "e7 lr4.0", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.0472}},
+
+  {"name": "e6 lr1.0", "env": {"FSRS_N_EPOCHS": 6}},
+  {"name": "e6 lr1.5", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.0177}},
+  {"name": "e6 lr2.0", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.0236}},
+  {"name": "e6 lr3.0", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.0354}},
+  {"name": "e6 lr4.0", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.0472}},
+
+  {"name": "e5 lr2.0", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.0236}},
+  {"name": "e5 lr3.0", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.0354}},
+  {"name": "e5 lr4.0", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.0472}},
+  {"name": "e4 lr3.0", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.0354}}
+]

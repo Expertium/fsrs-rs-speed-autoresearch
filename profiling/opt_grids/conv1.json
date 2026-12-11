@@ -1,0 +1,6 @@
+[
+  {"name": "e40", "env": {"FSRS_N_EPOCHS": 40}},
+  {"name": "e20", "env": {"FSRS_N_EPOCHS": 20}},
+  {"name": "e10", "env": {"FSRS_N_EPOCHS": 10}},
+  {"name": "e5", "env": {}}
+]

@@ -20,6 +20,11 @@ the ``--out`` name with a ``_log`` suffix):
 Each panel: green dots + green step line = champions (best-so-far frontier; the
 iter-0 baseline is "accepted" too); grey dots = rejected variants.
 
+The YELLOW STAR, drawn past the last iteration on both panels, is the speed reached once the
+optimizer's own hyperparameters were allowed to change. Those changes move the training
+trajectory, so they are not arena iterations and never enter the history file; the star is a
+separate annotation (``--no-star`` turns it off).
+
 Expected per-row fields: ``iteration``, ``status`` ("accepted"/"rejected"),
 ``summary``, ``speed_ratio`` (median per-user speedup vs the then-current
 champion; 1.0 for the iter-0 baseline), and ``time_after`` (the candidate's
@@ -44,6 +49,7 @@ import matplotlib
 matplotlib.use("Agg")  # headless: render straight to a file, no display needed
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
+from matplotlib.lines import Line2D
 
 REPO = Path(__file__).resolve().parent
 HISTORY = REPO / "result" / "history.jsonl"
@@ -58,6 +64,18 @@ CHAMPION = {"accepted"}
 GREEN = "#2ca02c"
 GREEN_DARK = "#176117"
 GREY = "0.70"
+
+# ---- The yellow star --------------------------------------------------------------
+# Speed reached once the optimizer's own hyperparameters were retuned. Those changes move
+# the training trajectory, so they are not arena iterations and never enter
+# ``result/history.jsonl`` (its product must stay a like-for-like chain of accepted
+# iterations). The star is a separate annotation carrying the direct paired 1000-user
+# numbers quoted in the README's two-line result table.
+STAR_LABEL = "hyperparameters retuned"
+STAR_SPEEDUP: float | None = 1170.0   # median user, 1000 users, vs the original optimizer
+STAR_TIME_MS: float | None = 2.62     # ... and its median per-user time
+STAR_FILL = "#FFD400"
+STAR_EDGE = "#7a6000"
 
 
 def load(path: Path) -> list[dict]:
@@ -104,6 +122,36 @@ def _frontier(ax, cx, cy, xmax):
     )
 
 
+def _star(ax, x: float, y: float, text: str, label: str) -> Line2D:
+    """One yellow star past the last iteration, with its value written to its right.
+
+    The marker is too big for a legend entry, so the legend gets a small ``Line2D`` proxy
+    instead (returned here); the scatter itself stays out of ``get_legend_handles_labels``.
+    """
+    ax.scatter(
+        [x], [y], marker="*", s=460, c=STAR_FILL, edgecolors=STAR_EDGE,
+        linewidths=1.1, zorder=6,
+    )
+    ax.annotate(
+        text, (x, y), textcoords="offset points", xytext=(21, 0),
+        ha="left", va="center", fontsize=14, fontweight="bold",
+        color=STAR_EDGE, annotation_clip=False,
+    )
+    return Line2D(
+        [], [], marker="*", linestyle="none", markersize=13,
+        color=STAR_FILL, markeredgecolor=STAR_EDGE, label=label,
+    )
+
+
+def _legend(ax, *extra: Line2D) -> None:
+    """Legend from the plotted artists, plus any star proxies, in the upper right."""
+    handles, labels = ax.get_legend_handles_labels()
+    for handle in extra:
+        handles.append(handle)
+        labels.append(handle.get_label())
+    ax.legend(handles, labels, loc="upper right", framealpha=0.9)
+
+
 def nice_tick_step(max_iter: int) -> int:
     """
     Aim for around 10 x-axis ticks, while keeping integer iteration ticks.
@@ -138,6 +186,11 @@ def main() -> None:
         type=int,
         default=5,
         help="label only the N biggest wins (highest speed_ratio) on the speedup panel (default 5)",
+    )
+    ap.add_argument(
+        "--no-star",
+        action="store_true",
+        help="hide the yellow star (the speed reached with retuned hyperparameters)",
     )
     ap.add_argument(
         "--rotation",
@@ -175,6 +228,11 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
     xpad_lo = max(0.6, 0.04 * xspan)
     xpad_hi = max(1.0, 0.10 * xspan)
 
+    # The star takes the slot of the next iteration: it is where the optimizer lands once the
+    # training trajectory is allowed to change too, so it reads as the continuation of the curve.
+    show_star = STAR_SPEEDUP is not None and not args.benchmark and not args.no_star
+    star_x = xmax + 1 if show_star else xmax
+
     fig, (ax_sp, ax_t) = plt.subplots(2, 1, figsize=(14, 11), sharex=True)
 
     # ---- Top panel: cumulative speedup (the accept metric, compounded) ----
@@ -195,6 +253,14 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
         )
 
     _frontier(ax_sp, cx, cy, xmax)
+
+    star_handle = None
+    if show_star:
+        star_handle = _star(
+            ax_sp, star_x, STAR_SPEEDUP,
+            f"\u00d7{STAR_SPEEDUP:,.0f}",
+            f"{STAR_LABEL} (\u00d7{STAR_SPEEDUP:,.0f})",
+        )
 
     if not args.no_summaries:
         # Only label the TOP-N biggest wins (highest per-iteration speed_ratio among the accepted
@@ -241,12 +307,14 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
         fontsize=17,
     )
     ax_sp.grid(True, alpha=0.25)
-    ax_sp.legend(loc="upper right", framealpha=0.9)
+    _legend(ax_sp, *([star_handle] if star_handle is not None else []))
 
     all_y = cy + [1.0] + [p[1] for p in reject_pts]
     ylo, yhi = min(cy + [1.0]), max(cy + [1.0])
+    if show_star:
+        yhi = max(yhi, STAR_SPEEDUP)
     # Room above the highest point so its label stays clear of the upper-right legend.
-    pad_top = 0.35 if not args.no_summaries else 0.25
+    pad_top = 0.5 if show_star else (0.35 if not args.no_summaries else 0.25)
     if log:
         ax_sp.set_yscale("log")
         lo, hi = math.log10(min(all_y)), math.log10(yhi)
@@ -259,6 +327,8 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
     # ---- Bottom panel: median time (machine-specific; NOT the accept metric) ----
     ty = [r["time_after"] for r in rows]
     tmin, tmax = min(ty), max(ty)
+    if show_star and STAR_TIME_MS is not None:
+        tmin = min(tmin, STAR_TIME_MS)
     tr = (tmax - tmin) or 1.0
 
     if rejects:
@@ -273,6 +343,14 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
 
     _frontier(ax_t, [r["iteration"] for r in champs], [r["time_after"] for r in champs], xmax)
 
+    time_handle = None
+    if show_star and STAR_TIME_MS is not None:
+        time_handle = _star(
+            ax_t, star_x, STAR_TIME_MS,
+            f"{STAR_TIME_MS:.2f} ms",
+            f"{STAR_LABEL} ({STAR_TIME_MS:.2f} ms)",
+        )
+
     ax_t.set_ylabel("Median per-user time (ms)\nlower=better", fontsize=14)
     ax_t.set_xlabel("Iteration", fontsize=14)
     ax_t.set_title(
@@ -282,28 +360,30 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
         color="0.40",
     )
     ax_t.grid(True, alpha=0.25)
-    ax_t.legend(loc="upper right", framealpha=0.9)
+    _legend(ax_t, *([time_handle] if time_handle is not None else []))
     if log:
         ax_t.set_yscale("log")
         lo, hi = math.log10(tmin), math.log10(tmax)
         lr = (hi - lo) or 1.0
         ax_t.set_ylim(10 ** (lo - 0.08 * lr), 10 ** (hi + 0.10 * lr))
     else:
-        ax_t.set_ylim(0, tmax + 0.10 * tr)
+        ax_t.set_ylim(-0.12 * tmax if show_star else 0, tmax + 0.10 * tr)
 
     max_iter = max(xs)
     x_step = nice_tick_step(max_iter)
     ax_t.xaxis.set_major_locator(ticker.MultipleLocator(x_step))
     ax_t.xaxis.set_major_formatter(ticker.FormatStrFormatter("%d"))
-    ax_t.set_xlim(xmin - xpad_lo, xmax + xpad_hi)
+    x_right = star_x + max(4.5, 0.09 * xspan) if show_star else xmax + xpad_hi
+    ax_t.set_xlim(xmin - xpad_lo, x_right)
 
     fig.tight_layout(rect=(0.03, 0.03, 0.98, 0.95))
     fig.savefig(out, dpi=130, bbox_inches="tight", pad_inches=0.25)
     plt.close(fig)
 
+    star_note = f", star ×{STAR_SPEEDUP:,.0f}" if show_star else ""
     print(
         f"wrote {out}  ({len(champs)} champions, {len(rejects)} rejected, "
-        f"latest iter {xmax}, cumulative ×{cy[-1]:.1f})"
+        f"latest iter {xmax}, cumulative ×{cy[-1]:.1f}{star_note})"
     )
 
 

@@ -1,0 +1,12 @@
+[
+  {"name": "e5 b1.6", "env": {"FSRS_BETA1": 0.60}},
+  {"name": "e5 b1.7", "env": {}},
+  {"name": "e5 b1.75", "env": {"FSRS_BETA1": 0.75}},
+  {"name": "e5 b1.8", "env": {"FSRS_BETA1": 0.80}},
+  {"name": "e5 b2.97", "env": {"FSRS_BETA2": 0.97}},
+  {"name": "e5 b2.99", "env": {"FSRS_BETA2": 0.99}},
+  {"name": "e5 b2.995", "env": {"FSRS_BETA2": 0.995}},
+  {"name": "e5 b1.6 b2.99", "env": {"FSRS_BETA1": 0.60, "FSRS_BETA2": 0.99}},
+  {"name": "e5 lr45", "env": {"FSRS_LR": 0.045}},
+  {"name": "e5 lr43", "env": {"FSRS_LR": 0.043}}
+]

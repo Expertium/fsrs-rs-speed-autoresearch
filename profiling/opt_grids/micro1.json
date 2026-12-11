@@ -1,0 +1,17 @@
+[
+  {"name": "e5 m16 lr44", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_MICRO": 16}},
+  {"name": "e5 m16 lr36", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.036, "FSRS_MICRO": 16}},
+  {"name": "e5 m32 lr44", "env": {"FSRS_N_EPOCHS": 5, "FSRS_LR": 0.044, "FSRS_MICRO": 32}},
+
+  {"name": "e4 m16 lr32", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.032, "FSRS_MICRO": 16}},
+  {"name": "e4 m16 lr40", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.040, "FSRS_MICRO": 16}},
+  {"name": "e4 m16 lr48", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.048, "FSRS_MICRO": 16}},
+  {"name": "e4 m8 lr32", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.032, "FSRS_MICRO": 8}},
+  {"name": "e4 m8 lr40", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.040, "FSRS_MICRO": 8}},
+  {"name": "e4 m32 lr40", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.040, "FSRS_MICRO": 32}},
+  {"name": "e4 m32 lr48", "env": {"FSRS_N_EPOCHS": 4, "FSRS_LR": 0.048, "FSRS_MICRO": 32}},
+
+  {"name": "e3 m16 lr40", "env": {"FSRS_N_EPOCHS": 3, "FSRS_LR": 0.040, "FSRS_MICRO": 16}},
+  {"name": "e3 m8 lr40", "env": {"FSRS_N_EPOCHS": 3, "FSRS_LR": 0.040, "FSRS_MICRO": 8}},
+  {"name": "e3 m16 lr48", "env": {"FSRS_N_EPOCHS": 3, "FSRS_LR": 0.048, "FSRS_MICRO": 16}}
+]

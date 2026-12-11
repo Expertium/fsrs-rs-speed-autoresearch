@@ -39,12 +39,15 @@ The top panel of the progress plot is a **product of measured ratios**, and that
 
 The fix is to **re-anchor**: measure the current champion directly against an old baseline in one paired session. That single ratio has no accept/reject filter, so it is unbiased. At iter 18 the product read ×65.5 against a direct ×62.0 (~5% high). In round 2 the product from iter 27 to iter 58 is ×3.70 against a direct paired ×3.38 on 50 users. (Early in round 2 the 10-worker load understated some wins, so the gap is not purely winner's curse.) In round 3 the product from iter 58 to iter 61 is ×1.117 against a direct paired ×1.10 on 50 users. The final word is the 1000-user validation.
 
-### How the ×466 product and the ×505 headline fit together
+### How the plotted product and the two headline numbers fit together
 
-They are not two estimates of one quantity.
+They are not three estimates of one quantity.
 
 - **×466** is the progress plot: the product of the accepted iterations' 50-user median ratios, all on one model version (the pre-port prototype). It leans high, as described above.
-- **×505** is the end-to-end claim: three direct 1000-user paired runs, chained with the model port. Every round's direct number is *below* that round's product, as expected; the port factor is what lifts the total above the product.
+- **×512, the code-only number**: the end-to-end claim with the training trajectory frozen — four direct 1000-user paired runs chained with the model port. The README states it as "about ×510".
+- **×1168, the retuned number**: the same chain with the optimizer's hyperparameters allowed to change, i.e. with rounds 4 and 5 replacing the trajectory-preserving finish. The README states it as "about ×1170".
+
+Every round's direct number is *below* that round's product, as expected; the port factor is what lifts the total above the product.
 
 | round | product of accepted ratios (50 users) | direct 1000-user | ratio |
 | --- | --- | --- | --- |
@@ -59,7 +62,19 @@ They are not two estimates of one quantity.
 = 506
 ```
 
-The three shrink factors multiply to ×0.79; the port factor ×1.37 is larger, so the composed total lands at about ×506 (the README quotes ×505.8 from the rounded factors). Round 1 shrinks the most, for two reasons: the product still counts iter 23 (×1.0958), which was reverted, and the 50-user product runs high against the 1000-user measurement. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
+The three shrink factors multiply to ×0.79; the port factor ×1.37 is larger, so the composed total lands at about ×506 before round 5. Round 1 shrinks the most, for two reasons: the product still counts iter 23 (×1.0958), which was reverted, and the 50-user product runs high against the 1000-user measurement. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
+
+The two headline numbers in the README are the same chain with and without the retune:
+
+```
+98.2 (round 1) × 1.37 (port) × 3.39 (round 2) × 1.109 (round 3) = 505.8
+505.8 × 1.013 (round 5, bit-for-bit)                        = 512   -> README "about ×510"
+505.8 × 2.31 (rounds 4 + 5 together; 2.28 × 1.013)          = 1168  -> README "about ×1170"
+```
+
+Both are the paired median over the same 1000 users. Round 5 is bit-for-bit, so it belongs to both rows; the only difference between them is the optimizer's hyperparameters (round 4). Accuracy is untouched: mean LogLoss 0.3177 for the code-only chain (round 3's precision trade) and 0.3176 for the retuned build, against 0.3175 for the original optimizer.
+
+The progress plot carries the retune as a **yellow star** past the last iteration rather than as a point on the curve, because it is not an arena iteration and must not enter the compounded product in `result/history.jsonl`. The star is drawn at ×1170 (top panel, direct 1000-user figure) and at 2.62 ms median per-user time (bottom panel), and it is set by `STAR_SPEEDUP` / `STAR_TIME_MS` at the top of `plot_history.py`.
 
 ## Round 1 in detail
 
@@ -122,6 +137,155 @@ Round 3 (iters 59–61) was about the **shape of the training data**, not the ar
 **Anchor and validation.** Direct paired runs of the iter-58 champion against the iter-61 champion: **×1.10** on 50 users (mean ×1.118) and **×1.109** on 1000 users (mean ×1.178), median 7.06 → 6.32 ms per user, 90% of users between ×1.06 and ×1.22. The logged product for those two accepted iterations is ×1.117.
 
 **One core, not two.** Both worker threads sit on the two SMT siblings of one physical core (1 thread 6.01 ms vs 2 threads 5.36 ms per user), so the second thread adds only 12%: removing work gains ~1:1, while moving work between the threads gains ~nothing.
+
+## Round 4 (2026-12-08): the optimizer pipeline
+
+Round 4 changes the *optimizer*, not the arithmetic: same FSRS formulas, same kernels. Two rule
+changes from Andrew made it possible and made it measurable on a bigger set:
+
+- **The constraint "don't change epochs/seed/hyperparameters" is lifted for this round.** Optimizer,
+  hyperparameters and epoch count are all fair game.
+- **The measurement set is the 1000-user split only** (no more 50-user anchors), and the gate is
+  "mean LogLoss no worse than the champion's **after rounding to 4 decimals**". The champion reads
+  0.31770456, so anything below 0.31775 passes.
+
+**Result: ×2.28 median, ×3.40 mean, and a *lower* mean LogLoss (0.317581 vs 0.317705)** — paired
+protocol, 1000 users, median 6.145 → 2.643 ms per user. Per-user record:
+`result/optpipe5-paired-1000u.json`.
+
+### The changes
+
+| change | why it pays | measured |
+| --- | --- | --- |
+| NAdam (bias-corrected lookahead momentum) | the update leans on the gradient about to be seen, not just the one just used | −1.4e-4 at 5 epochs, −5e-5 at 4 |
+| LR 0.0118 → 0.024, 9 epochs → 4 | the old LR was ~2x undertuned; nine passes were paying for a bad step size | at 7 epochs lr 0.0472 already beat the 9-epoch champion |
+| batch 512 → 192 | twice the updates for the same data | −8e-4 at a fixed epoch budget |
+| **decoupled anchor decay** (AdamW-style) instead of the coupled L2 gradient term | Adam's per-parameter `1/sqrt(v)` normalization makes a coupled anchor pull hardest on exactly the parameters the data constrains least | −1.6e-4 at the same cost |
+| **per-user step budget** instead of a pass count | collections differ 1000x in size, so a pass count gave the smallest 20 optimizer steps and the largest 20 000 | −4.3e-4 at the same median time |
+
+The anchor is now `w -= lr * wd * (w - init) / sigma^2` applied to the weights, with
+`wd = 8e-4` and the coupled L2 term off (`FSRS_L2` restores it). The optimum is flat: 6e-4 / 8e-4 /
+1e-3 differ by 3e-5, while 2.4e-3 and 3e-3 are clearly worse.
+
+### The step budget is the interesting one
+
+A per-user step budget replaces "run N epochs": the cosine horizon becomes the step count, so every
+user anneals over the same number of steps. `num_epochs` is now only a cap on the epoch loop
+(default 256, high enough that the budget decides for anything above ~2 batches per epoch). The
+1000-user frontier (mean LogLoss @ median ms from `profiling/ll_sweep.py`), all at or below the
+champion's 0.317705:
+
+| steps × batch | mean LogLoss | median ms | paired |
+| --- | --- | --- | --- |
+| 320 × 256 | 0.317602 | 2.28 | ×2.34 (only 1.5e-4 from the gate) |
+| **400 × 192** | **0.317581** | **2.29** | **×2.28 (shipped)** |
+| 340 × 256 | 0.317479 | 2.39 | ×2.17 |
+| 400 × 256 | 0.317113 | 2.74 | ×2.17 |
+| 480 × 256 | 0.316813 | 3.20 | |
+| 560 × 256 | 0.316509 | 3.60 | |
+| 800 × 256 | 0.315913 | 4.94 | still 25% faster than the champion, best loss of all |
+
+Because cost is now roughly `steps × batch` plus a per-user floor, the budget also makes the
+optimizer's cost per collection nearly **independent of the collection's size** — a 1.35M-prediction
+collection went from 344 ms to 38 ms. That is where the ×3.40 mean comes from against the ×2.28
+median.
+
+### Rejected after measurement (1000 users)
+
+AMSGrad (+1.8e-4); linear LR warmup (+2.8e-4, +3.4e-4 with a higher LR); beta2 0.95 / 0.92
+(+4e-5 / +2e-5); beta1 0.6 / 0.75 / 0.8 and beta2 0.97 / 0.99 / 0.995; per-group LR scaling;
+per-parameter sigma step scaling; EMA of iterates; L2-strength ramps; global grad-norm clipping;
+micro-stepping; warm start from a population-mean init; batch 384 / 512 / 768 / 1024; every
+non-cosine LR shape (constant / WSD / WSDC / inverse / linear / cos8 / cos7 / exp6 / poly2); and, at
+the shipped step budget, batch 128 (13% faster, +5e-4 loss), batch 64 (does not catch up) and
+128 × 560 / 128 × 720 (slower than 192 × 400 at the same loss).
+
+### Tooling notes
+
+- Grid definitions live in `profiling/opt_grids/ll1000_*.json`; the aggregate row of every sweep (mean
+  LogLoss, dLL, median ms per config) is collected in `result/round4-ll1000-summary.json`, and the
+  per-user payloads stay out of git (they are ~1 MB each).
+- The harnesses are `profiling/ll_sweep.py` (accuracy + timing, `compute_parameters_raw` on the
+  `raw1000_split` cache, parallel workers, one config grid per run) and `profiling/measure_paired.py`
+  with `FSRS_PAIRED_RAW=raw1000_split` (the official paired number).
+- Every knob is still an `FSRS_*` env var: `FSRS_N_EPOCHS`, `FSRS_BATCH_SIZE`, `FSRS_LR`,
+  `FSRS_BETA1`, `FSRS_BETA2`, `FSRS_L2`, `FSRS_WD`, `FSRS_STEPS`, `FSRS_NESTEROV`, plus the
+  profiling-only `FSRS_PROFILE` / `FSRS_VALIDATE`.
+- `hp_tune.py` and `default_param_tune.py` assume the old 9-epoch / lr 0.0118 operating point; their
+  grids need re-basing before they mean anything again.
+- Training is deterministic (same seed, group-ordered sums), so a mean LogLoss reproduces exactly
+  between `ll_sweep.py` and the paired run: 0.31758135 both times.
+- This round is **not** logged in `result/history.jsonl`: it ran under a different gate (1000 users,
+  4-dp rounding) and its ratios are not comparable with the arena's 50-user ones. The plot and the
+  x466 product are the earlier campaign's record and are left untouched.
+
+## Round 5 (2026-12-09): build each batch only when the steps reach it, on whichever thread
+
+Round 4 moved the optimizer; by the end of it the optimizer was no longer where the time was. For the
+median user the 400 optimizer steps of SIMD kernel are about half the wall clock, and the other half
+was one-time per-user setup that the round-4 step budget had made relatively more expensive: the
+batch layout (every card's review sequence transposed into the kernel's `seq x bsz` tiles) is
+0.6-1.3 ms of one thread's time on a mid-size collection, the plan is 0.2-0.4 ms, and the helper
+thread's spawn is ~0.1 ms. Two **bit-for-bit** changes (`param_hash_diffs` 0, mean LogLoss identical
+to the last digit):
+
+| change | why | paired 1000-user effect |
+|---|---|---|
+| truncate the layout to the batches the step budget reaches (`first_order.truncate(iterations)`) | a collection with more batches than optimizer steps was laying out the whole tail for nothing: at 400 steps, every user above ~77k predictions | median x1.003, **mean x1.12**; the biggest collection (1 351 847 predictions) goes 63.2 -> 9.8 ms solo |
+| the main thread builds the batch it is waiting for instead of spinning (`claimed`, an `AtomicU8` per batch) | the helper is ~1.4x slower per batch (~4.4 us) than the main thread is per step (~3.2 us), so in the first pass the main thread idles behind it | median x1.013, mean x1.085 (on top of the row above) |
+
+The two threads sit on the two SMT siblings of ONE physical core (round 3: 1 thread 6.01 ms vs 2
+threads 5.36 ms per user, so the second thread adds ~12%), which is why the layout cannot be hidden
+by moving it between threads, and why its instruction count pays ~1:1.
+
+**Cumulative vs round 4: x1.013 median, x1.085 mean; median 2.649 -> 2.620 ms per user, mean LogLoss
+0.317581348771113 in both.** Records: `result/optpipe6-paired-1000u.json` (truncation alone) and
+`result/optpipe7-paired-1000u.json` (both).
+
+Where the time actually is, measured on the way (`FSRS_PROFILE` plus the layout timers that
+`profiling/patch_layout_probe.py` and `profiling/patch_layout_parts.py` re-apply): user 597 (74 879
+predictions, 297 batches, 78 768 slots) spends 0.37 ms in the plan, ~1.3 ms in the layout (16.7 ns
+per slot, i.e. about the kernel's own per-thread cost per slot, 24 ns) and ~1.3 ms in 400 kernel
+steps. User 322 (1 191 predictions) is 1.35 ms total with almost no layout: its 400 steps reuse five
+L1-resident batches.
+
+**What the layout costs, and what does not work:**
+
+- Doubling or tripling the layout work with *identical* data (`FSRS_LREP=2/3`, one of the diagnostic
+  knobs) adds roughly its full cost to the total, so only about half the layout is hidden behind the
+  training: the main thread cannot run ahead of the helper, which builds batches in the order the
+  main thread consumes them.
+- Splitting the layout half/half across the two threads (main thread builds the first half before it
+  trains) is **7-9% slower** on mid-size users: that half is pure added serial time. Reverted.
+- Skipping the layout's writes (`FSRS_LSKIP1/2`) is not a valid control: zero ratings and zero
+  deltas change the kernel's own work, so the ablation measures the data, not the layout.
+- Nothing here changes the arithmetic, so `cargo test --release` (9 tests) and
+  `profiling/check_bitexact.py` against the previous build agree exactly, on big users too.
+
+**Packing the lanes further is a dead end for the median user.** A card of length L needs L rows but
+scores L-1 predictions, so lane utilisation cannot exceed (L-1)/L; the measured figures are 0.578 /
+0.672 / 0.724 for users 322 / 743 / 597, and the median-size user's ceiling is ~0.75, i.e. x1.12 at
+best. Forcing "a batch must hold a multiple of 8 cards" would also multiply a long-card collection's
+data per step by 8, which under a fixed step budget means 8x fewer updates rather than a saving: the
+padding lanes are what buys many small steps for those users. For the same reason the size-dependent
+step budget was refuted again offline (see round 4).
+
+**One walk per card through the layout (bit-for-bit, x1.0015 median).** The arena stores a
+card's scored steps ascending in `t`, so the delta/rating write and the weight write became one
+ascending walk: no second pass, no per-slot index multiply, no re-read of the rating, and the weight
+array comes from plain zeroed memory (a padded lane's +0.0 reads as `|swt| = 0`) instead of a `-0.0`
+fill. The layout pass itself went **0.50 -> 0.32 ms** (user 743) and **1.27 -> 0.85 ms** (user 597)
+per layout with `FSRS_LREP=5` (the same data laid out 5 times, so the training is untouched) - a
+1.5x. End to end on 1000 users it is worth only **x1.0015 median, x1.0046 mean**: the layout is
+almost entirely hidden behind the kernel on the other SMT thread. Kept because it is strictly less
+work and bit-for-bit (parameters identical on 11 users including the largest). Record:
+`result/optpipe8-paired-1000u.json`. Lesson: the earlier "a 2x-faster layout is worth ~25%" was an
+inference from the exposed half of the layout, and it was wrong by more than 10x.
+
+**Harnesses added:** `profiling/ab_time.py` (alternating in-process A/B on chosen users, which is
+where the LREP and skip ablations were measured) and `profiling/check_bitexact.py` (parameter-exact
+comparison of a candidate `.pyd` against a reference one, the cheapest correctness gate before a
+paired run).
 
 ## Portability
 

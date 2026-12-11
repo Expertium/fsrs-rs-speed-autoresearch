@@ -1,0 +1,17 @@
+[
+  {"name": "e6 lr26 l2.5", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.026}},
+  {"name": "e6 lr30 l2.5", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.030}},
+  {"name": "e6 lr30 l2=1", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.030, "FSRS_L2": 0.3333}},
+  {"name": "e6 lr36 l2=1", "env": {"FSRS_N_EPOCHS": 6, "FSRS_LR": 0.036, "FSRS_L2": 0.3333}},
+  {"name": "e7 lr26 l2.5", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.026}},
+  {"name": "e7 lr30 l2.5", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.030}},
+  {"name": "e7 lr30 l2=1", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.030, "FSRS_L2": 0.3333}},
+  {"name": "e7 lr36 l2=1", "env": {"FSRS_N_EPOCHS": 7, "FSRS_LR": 0.036, "FSRS_L2": 0.3333}},
+  {"name": "e8 lr30 l2.5", "env": {"FSRS_N_EPOCHS": 8, "FSRS_LR": 0.030}},
+  {"name": "e8 lr36 l2.5", "env": {"FSRS_N_EPOCHS": 8, "FSRS_LR": 0.036}},
+  {"name": "e8 lr30 l2=1", "env": {"FSRS_N_EPOCHS": 8, "FSRS_LR": 0.030, "FSRS_L2": 0.3333}},
+  {"name": "e8 lr44 l2=1", "env": {"FSRS_N_EPOCHS": 8, "FSRS_LR": 0.044, "FSRS_L2": 0.3333}},
+  {"name": "e9 lr30 l2.5", "env": {"FSRS_N_EPOCHS": 9, "FSRS_LR": 0.030}},
+  {"name": "e9 lr36 l2.5", "env": {"FSRS_N_EPOCHS": 9, "FSRS_LR": 0.036}},
+  {"name": "e10 lr30 l2.5", "env": {"FSRS_N_EPOCHS": 10, "FSRS_LR": 0.030}}
+]

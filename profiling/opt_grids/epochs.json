@@ -1,0 +1,11 @@
+[
+  {"name": "e9 (shipped)", "env": {"FSRS_N_EPOCHS": 9}},
+  {"name": "e8", "env": {"FSRS_N_EPOCHS": 8}},
+  {"name": "e7", "env": {"FSRS_N_EPOCHS": 7}},
+  {"name": "e6", "env": {"FSRS_N_EPOCHS": 6}},
+  {"name": "e5", "env": {"FSRS_N_EPOCHS": 5}},
+  {"name": "e4", "env": {"FSRS_N_EPOCHS": 4}},
+  {"name": "e3", "env": {"FSRS_N_EPOCHS": 3}},
+  {"name": "e12", "env": {"FSRS_N_EPOCHS": 12}},
+  {"name": "e20", "env": {"FSRS_N_EPOCHS": 20}}
+]
