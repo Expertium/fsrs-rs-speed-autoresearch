@@ -2,14 +2,14 @@
 
 An **autoresearch loop** that made [FSRS-rs](https://github.com/open-spaced-repetition/fsrs-rs) parameter optimization **about ×510 faster** with the training recipe frozen — same optimizer, same learning rate, epochs, batch size and seed — and **about ×1170 faster** once the optimizer's own hyperparameters were allowed to move. Accuracy stayed where it was. That is less time spent watching a progress bar before a review session.
 
-An AI agent (Claude) proposes a change, measures it under a strict protocol, and keeps it only if it clears both the speed and the accuracy bars. The FSRS-7 formulas themselves were never touched. The portable part is already upstream in FSRS-rs ([PR #411](https://github.com/open-spaced-repetition/fsrs-rs/pull/411), [#419](https://github.com/open-spaced-repetition/fsrs-rs/pull/419)). Inspired by AlphaEvolve and [Andrej Karpathy's "autoresearch"](https://github.com/karpathy/autoresearch); see also [my other autoresearch repo](https://github.com/Expertium/fsrs-autoresearch) and an [LLM benchmark based on this repo](https://github.com/Expertium/fsrs-optimizer-bench).
+An AI agent proposes a change, measures it under a strict protocol, and keeps it only if it clears both the speed and the accuracy bars. The FSRS-7 formulas themselves were never touched. A,lot of these improvements have been merged into FSRS-rs ([PR #411](https://github.com/open-spaced-repetition/fsrs-rs/pull/411), [#419](https://github.com/open-spaced-repetition/fsrs-rs/pull/419)). Inspired by AlphaEvolve and [Andrej Karpathy's "autoresearch"](https://github.com/karpathy/autoresearch); see also [my other autoresearch repo](https://github.com/Expertium/fsrs-autoresearch) and an [LLM benchmark based on this repo](https://github.com/Expertium/fsrs-optimizer-bench).
 
 [![Campaign progress: cumulative median speedup (top) and median per-user optimizer time (bottom) vs iteration](result/history_plot.png)](result/history_plot.png)
 
 Logarithmic Y axes:
 [![The same two panels with logarithmic y axes](result/history_plot_log.png)](result/history_plot_log.png)
 
-*Green: one point per accepted change, each timed against the then-current champion, compounded into a cumulative speedup (top) and the median per-user time it was measured at (bottom). The **yellow star** marks the second row of the table below: the same optimizer with its hyperparameters retuned. The green curve compounds the campaign's own per-change ratios, so its endpoint sits about a tenth below the direct end-to-end figures in the table. `uv run plot_history.py` re-renders both images from `result/history.jsonl`.*
+*Green: one point per accepted change, each timed against the then-current champion, compounded into a cumulative speedup (top) and the median per-user time it was measured at (bottom). The **yellow star** marks the second row of the table below: the same optimizer with its hyperparameters retuned.*
 
 > **Working on this repo (human or AI)? Read [`CLAUDE.md`](CLAUDE.md) first** — the authoritative spec: goal, protocol, constraints, acceptance bars, code map and profiling findings. [`DETAILS.md`](DETAILS.md) is the long-form record: the paired timing protocol, why the compounded product is slightly optimistic, the measurements behind every number above, and every negative result.
 
@@ -22,7 +22,8 @@ Median user, 1000-user split of [anki-revlogs-10k](https://huggingface.co/datase
 | **code only** — the training trajectory is untouched | **×510** | 0.3177 |
 | **+ retuned hyperparameters** — NAdam instead of Adam, lr 0.0118 → 0.024, batch 512 → 192, a 400-step per-user budget instead of a pass count, decoupled anchor decay instead of an L2 gradient term | **×1170** | 0.3176 |
 
-The rows differ in nothing else. The first is the whole campaign run under the original training recipe, so the optimizer produces the same parameters up to floating-point detail; the second adds a retune of the optimizer, which changes the trajectory but not a single FSRS formula. The big wins were a hand-written analytic gradient instead of autodiff, SIMD across eight cards, one expanding-window pass instead of per-prefix re-runs, and a batch plan built once and shared by two threads; [`DETAILS.md`](DETAILS.md) has the full story. For scale, the original optimizer scores 0.3175 mean LogLoss on this split, so the code-only chain is 0.0002 worse and the retuned optimizer 0.0001 worse — no difference anyone would notice. On this machine the median user's optimizer call went from roughly 3 s to 2.6 ms.
+The first row shows the results of the campaign run under the original training recipe; the second row shows thenresults after re-tuning the hyperparameters of the optimizer, which changes the training trajectory but not FSRS formulas.
+In the code-only era the big wins were a hand-written analytic gradient instead of autodiff, SIMD across eight cards, one expanding-window pass instead of per-prefix re-runs, and a batch plan built once and shared by two threads; [`DETAILS.md`](DETAILS.md) has the full story. On this machine the median user's optimizer call went from roughly 3 s to 2.6 ms.
 
 ## How a change gets accepted
 
@@ -32,10 +33,8 @@ A candidate is kept only if:
 
 - **Speed:** the median user is **≥5% faster**, and the gain out-runs the added code complexity (`speed ≥ complexity_ratio^2.5`, see `complexity.py`).
 - **One user alone:** the gain also holds for a single user optimized alone (no wins that only appear with many users in parallel).
-- **Accuracy:** a change that only rearranges the math must reproduce the champion bit-for-bit; anything that changes precision or the training trajectory must keep the mean LogLoss at or below the champion's, compared after rounding to 4 decimals.
-- **Portable:** no CPU- or OS-specific tricks (the SIMD is the SSE2/NEON baseline), at most 2 threads per user.
-
-That last rule is where the plateau came from: with SSE2 only, the gradient kernel ends up at ~85% of the remaining time, and the cheaper transcendentals that would have paid best cost more accuracy than they were worth.
+- **Accuracy:** a change that only rearranges the math must reproduce the champion bit-for-bit; anything that changes precision or the training trajectory must keep the mean LogLoss within a certain range (code-only era), or at or below the champion's, compared after rounding to 4 decimals (optimizer tuning era).
+- **Portable:** no CPU- or OS-specific tricks (the SIMD is the SSE2/NEON baseline), at most 2 threads per user, with each thread doing *different* kind of work, not simply parallelizing the same work.
 
 ## Measuring
 
