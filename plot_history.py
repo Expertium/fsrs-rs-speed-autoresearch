@@ -128,10 +128,9 @@ def _star(ax, x: float, y: float, text: str, label: str) -> Line2D:
     The marker is too big for a legend entry, so the legend gets a small ``Line2D`` proxy
     instead (returned here); the scatter itself stays out of ``get_legend_handles_labels``.
     """
-    ax.axvline(x, color=STAR_FILL, lw=1.2, ls=":", zorder=2)
     ax.scatter(
-        [x], [y], marker="*", s=620, c=STAR_FILL, edgecolors=STAR_EDGE,
-        linewidths=1.2, zorder=6,
+        [x], [y], marker="*", s=460, c=STAR_FILL, edgecolors=STAR_EDGE,
+        linewidths=1.1, zorder=6,
     )
     ax.annotate(
         text, (x, y), textcoords="offset points", xytext=(21, 0),
@@ -229,10 +228,10 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
     xpad_lo = max(0.6, 0.04 * xspan)
     xpad_hi = max(1.0, 0.10 * xspan)
 
-    # The star sits past the last arena iteration: it is not an iteration, it is where the
-    # optimizer lands once the training trajectory is allowed to change too.
+    # The star takes the slot of the next iteration: it is where the optimizer lands once the
+    # training trajectory is allowed to change too, so it reads as the continuation of the curve.
     show_star = STAR_SPEEDUP is not None and not args.benchmark and not args.no_star
-    star_x = xmax + max(2.5, 0.04 * xspan) if show_star else xmax
+    star_x = xmax + 1 if show_star else xmax
 
     fig, (ax_sp, ax_t) = plt.subplots(2, 1, figsize=(14, 11), sharex=True)
 
@@ -374,7 +373,7 @@ def draw(args, rows, champs, rejects, log: bool, out: Path) -> None:
     x_step = nice_tick_step(max_iter)
     ax_t.xaxis.set_major_locator(ticker.MultipleLocator(x_step))
     ax_t.xaxis.set_major_formatter(ticker.FormatStrFormatter("%d"))
-    x_right = star_x + max(7.5, 0.13 * xspan) if show_star else xmax + xpad_hi
+    x_right = star_x + max(4.5, 0.09 * xspan) if show_star else xmax + xpad_hi
     ax_t.set_xlim(xmin - xpad_lo, x_right)
 
     fig.tight_layout(rect=(0.03, 0.03, 0.98, 0.95))
