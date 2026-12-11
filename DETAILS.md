@@ -39,12 +39,15 @@ The top panel of the progress plot is a **product of measured ratios**, and that
 
 The fix is to **re-anchor**: measure the current champion directly against an old baseline in one paired session. That single ratio has no accept/reject filter, so it is unbiased. At iter 18 the product read ×65.5 against a direct ×62.0 (~5% high). In round 2 the product from iter 27 to iter 58 is ×3.70 against a direct paired ×3.38 on 50 users. (Early in round 2 the 10-worker load understated some wins, so the gap is not purely winner's curse.) In round 3 the product from iter 58 to iter 61 is ×1.117 against a direct paired ×1.10 on 50 users. The final word is the 1000-user validation.
 
-### How the ×466 product and the ×505 headline fit together
+### How the plotted product and the two headline numbers fit together
 
-They are not two estimates of one quantity.
+They are not three estimates of one quantity.
 
 - **×466** is the progress plot: the product of the accepted iterations' 50-user median ratios, all on one model version (the pre-port prototype). It leans high, as described above.
-- **×505** is the end-to-end claim: three direct 1000-user paired runs, chained with the model port. Every round's direct number is *below* that round's product, as expected; the port factor is what lifts the total above the product.
+- **×512, the code-only number**: the end-to-end claim with the training trajectory frozen — four direct 1000-user paired runs chained with the model port. The README states it as "about ×510".
+- **×1168, the retuned number**: the same chain with the optimizer's hyperparameters allowed to change, i.e. with rounds 4 and 5 replacing the trajectory-preserving finish. The README states it as "about ×1170".
+
+Every round's direct number is *below* that round's product, as expected; the port factor is what lifts the total above the product.
 
 | round | product of accepted ratios (50 users) | direct 1000-user | ratio |
 | --- | --- | --- | --- |
@@ -59,7 +62,19 @@ They are not two estimates of one quantity.
 = 506
 ```
 
-The three shrink factors multiply to ×0.79; the port factor ×1.37 is larger, so the composed total lands at about ×506 (the README quotes ×505.8 from the rounded factors). Round 1 shrinks the most, for two reasons: the product still counts iter 23 (×1.0958), which was reverted, and the 50-user product runs high against the 1000-user measurement. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
+The three shrink factors multiply to ×0.79; the port factor ×1.37 is larger, so the composed total lands at about ×506 before round 5. Round 1 shrinks the most, for two reasons: the product still counts iter 23 (×1.0958), which was reverted, and the 50-user product runs high against the 1000-user measurement. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
+
+The two headline numbers in the README are the same chain with and without the retune:
+
+```
+98.2 (round 1) × 1.37 (port) × 3.39 (round 2) × 1.109 (round 3) = 505.8
+505.8 × 1.013 (round 5, bit-for-bit)                        = 512   -> README "about ×510"
+505.8 × 2.31 (rounds 4 + 5 together; 2.28 × 1.013)          = 1168  -> README "about ×1170"
+```
+
+Both are the paired median over the same 1000 users. Round 5 is bit-for-bit, so it belongs to both rows; the only difference between them is the optimizer's hyperparameters (round 4). Accuracy is untouched: mean LogLoss 0.3177 for the code-only chain (round 3's precision trade) and 0.3176 for the retuned build, against 0.3175 for the original optimizer.
+
+The progress plot carries the retune as a **yellow star** past the last iteration rather than as a point on the curve, because it is not an arena iteration and must not enter the compounded product in `result/history.jsonl`. The star is drawn at ×1170 (top panel, direct 1000-user figure) and at 2.62 ms median per-user time (bottom panel), and it is set by `STAR_SPEEDUP` / `STAR_TIME_MS` at the top of `plot_history.py`.
 
 ## Round 1 in detail
 
