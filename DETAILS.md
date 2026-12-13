@@ -44,7 +44,7 @@ The fix is to **re-anchor**: measure the current champion directly against an ol
 They are not three estimates of one quantity.
 
 - **×404** is the progress plot: the product of the accepted iterations' 50-user median ratios, all on one model version (the pre-port prototype). It leans high, as described above, and it counts only the wins that are still in the code (iters 23 and 61 are struck).
-- **×481, the code-only number**: the end-to-end claim with the training trajectory frozen — four direct 1000-user paired runs chained with the model port, with the round-3 segment re-measured after the deletion. The README states it as "about ×480".
+- **×481, the code-only number**: the end-to-end claim with the training trajectory frozen — four 1000-user paired runs chained with the model port, three of them direct and the round-3 segment a two-step estimate after the deletion (below). The README states it as "about ×480".
 - **×1088, the retuned number**: the same chain with the optimizer's hyperparameters allowed to change, i.e. with rounds 4 and 5 replacing the trajectory-preserving finish, times the deletion measured at that recipe. The README states it as "about ×1090".
 
 Every round's direct number is *below* that round's product, as expected: round 3's 0.993 is the deletion coming out - the direct segment is measured on the shipped code, which no longer has iter 61, while the logged 1.062 is what iter 60 alone was worth before iter 61 existed. The port factor is what lifts the total above the product.
@@ -53,7 +53,7 @@ Every round's direct number is *below* that round's product, as expected: round 
 | --- | --- | --- | --- |
 | 1 (iters 0–27) | ×102.9 | ×98.2 | 0.95 |
 | 2 (iters 28–58) | ×3.70 | ×3.39 | 0.92 |
-| 3 (iters 59–61) | ×1.062 | ×1.055 | 0.99 |
+| 3 (iters 59–61) | ×1.062 | ×1.055 (two-step estimate) | 0.99 |
 | finished-model port | not in the log | ×1.37 | — |
 
 ```
