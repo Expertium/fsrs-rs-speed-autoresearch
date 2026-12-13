@@ -72,8 +72,12 @@ GREY = "0.70"
 # iterations). The star is a separate annotation carrying the direct paired 1000-user
 # numbers quoted in the README's two-line result table.
 STAR_LABEL = "hyperparameters retuned"
-STAR_SPEEDUP: float | None = 1170.0   # median user, 1000 users, vs the original optimizer
-STAR_TIME_MS: float | None = 2.62     # ... and its median per-user time
+STAR_SPEEDUP: float | None = 1088.0   # median user, 1000 users, vs the original optimizer
+STAR_TIME_MS: float | None = 2.86     # ... and its median per-user time
+# Both are direct 1000-user paired runs of the shipped code: the cruder transcendentals
+# (iter 61b) and the card-grouped arena (iter 61a) were deleted on 2026-12-13 and the anchor
+# re-measured end to end at x0.932 (2.617 -> 2.861 ms). 1170 / 2.62 ms were measured with
+# both still in place; 1145 / 2.67 ms carried only the transcendental half of the loss.
 STAR_FILL = "#FFD400"
 STAR_EDGE = "#7a6000"
 
