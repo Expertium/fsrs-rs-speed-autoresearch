@@ -62,18 +62,20 @@ Every round's direct number is *below* that round's product, as expected: round 
 = 481
 ```
 
-The three factors multiply to ×0.868; the port factor ×1.37 is larger, so the composed total lands at about ×481 before round 5. Round 1 shrinks the most (0.954), because the 50-user product runs high against the 1000-user measurement. Round 3's 0.993 is the deletion: the direct chain is the shipped code, which no longer has iter 61, while the product's 1.062 is iter 60 alone as it measured before iter 61 existed. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
+The three factors multiply to ×0.868; the port factor ×1.37 is larger, so the composed total lands at about ×481 for the shipped code (round 5 is inside it, not missing - see the note under the chain above). Round 1 shrinks the most (0.954), because the 50-user product runs high against the 1000-user measurement. Round 3's 0.993 is the deletion: the direct chain is the shipped code, which no longer has iter 61, while the product's 1.062 is iter 60 alone as it measured before iter 61 existed. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
 
 The two headline numbers in the README are the same chain with and without the retune:
 
 ```
-98.2 (round 1) × 1.37 (port) × 3.39 (round 2) × 1.055 (round 3) = 481.0  -> README "about ×480"
-505.8 (= the same chain with the recorded 1.109) × 1.013 (round 5) = 512
-505.8 × 2.31 (rounds 4 + 5 together; 2.28 × 1.013)          = 1168
-1168 × 0.932 (the deletion at the retuned recipe)             = 1088  -> README "about ×1090"
+98.2 (round 1) × 1.37 (port) × 3.39 (round 2) × 1.055 (round 3, shipped code) = 481.0  -> README "about ×480"
+505.8 (= the same chain with the recorded 1.109) × 1.013 (round 5)            = 512   (the pre-deletion chain)
+505.8 × 2.31 (rounds 4 + 5 together; 2.28 × 1.013)                            = 1168
+1168 × 0.932 (the deletion at the retuned recipe)                             = 1088  -> README "about ×1090"
 ```
 
-Both are the paired median over the same 1000 users. Round 5 is bit-for-bit, so it belongs to both rows; the only difference between them is the optimizer's hyperparameters (round 4). Accuracy: mean LogLoss **0.3175** for the code-only row (the frozen recipe) and **0.3173** for the retuned one, against 0.3175 for the original optimizer. Those two numbers come from the new paired runs' own `evaluate()`, i.e. they are measured on the shipped code rather than inherited: deleting iter 61's cruder transcendentals gave back the 2.5e-4 they had been costing, so the frozen recipe is exactly as accurate as it started.
+Round 5 appears once in each row, by two different routes. The retuned row multiplies its ×1.013 explicitly. The code-only row does not need to: its ×1.055 comes from a run whose post-deletion side is the shipped code (see [What was deleted, and what it cost](#what-was-deleted-and-what-it-cost)), so the round-5 setup trims are already inside it, at the frozen recipe. The ×512 line is the code-only row as it stood before iters 61a and 61b were deleted; it is kept for reference and is not a current figure.
+
+Both are the paired median over the same 1000 users. Round 5 is bit-for-bit, so it belongs to both rows; the only difference between them is the optimizer's hyperparameters (round 4). ×1.055 is a two-step estimate, not one paired run: iter 58 against iter 61's champion (×1.109), then that champion against the shipped code (×0.951). A single run of iter 58 against today's build is not possible, because iter 58's build is no longer on this machine. Accuracy: mean LogLoss **0.3175** for the code-only row (the frozen recipe) and **0.3173** for the retuned one, against 0.3175 for the original optimizer. Those two numbers come from the new paired runs' own `evaluate()`, i.e. they are measured on the shipped code rather than inherited: deleting iter 61's cruder transcendentals gave back the 2.5e-4 they had been costing, so the frozen recipe is exactly as accurate as it started.
 
 The progress plot carries the retune as a **yellow star** past the last iteration rather than as a point on the curve, because it is not an arena iteration and must not enter the compounded product in `result/history.jsonl`. The star is drawn at ×1088 (top panel, direct 1000-user figure) and at 2.86 ms median per-user time (bottom panel, measured on the shipped build), and it is set by `STAR_SPEEDUP` / `STAR_TIME_MS` at the top of `plot_history.py`. It sits *above* the curve's last point on the time panel because the deletion made the shipped build slower than the 2026-12-05 champion.
 
@@ -135,7 +137,7 @@ Round 3 (iters 59–61) was about the **shape of the training data**, not the ar
 
 **Dead ends measured** with the paired protocol: merging the two mutually exclusive post-lapse exponentials (×1.0065 — correct and bit-for-bit, but under the floor); a 4-card-per-lane kernel for the whole run (×0.948, iter 34); cached reciprocals instead of divisions (×0.989); fat LTO with one codegen unit (×1.0009); the `exp2` polynomial in Estrin form (×1.0066); a degree-1 `exp2` (×1.0566, but mean LogLoss 0.3166 — outside the band, and forbidden outright since constraint 14); and a stronger model's structural suggestion, clustering lapse-free cards so the post-lapse block can be skipped (×0.9936 — the median-by-size user lapses on 54% of its reviews, so only 52% → 54% of group-steps become block-free).
 
-**Anchor and validation.** Direct paired runs of the iter-58 champion against the iter-61 champion: **×1.10** on 50 users (mean ×1.118) and **×1.109** on 1000 users (mean ×1.178), median 7.06 → 6.32 ms per user, 90% of users between ×1.06 and ×1.22. Those runs had both halves of iter 61 in place. Re-measured end to end after the deletion (1000 users, paired, original recipe, [below](#what-was-deleted-and-what-it-cost)): **×1.055**, median 6.14 → 6.45 ms per user. The logged product is now ×1.062, which is iter 60 alone.
+**Anchor and validation.** Direct paired runs of the iter-58 champion against the iter-61 champion: **×1.10** on 50 users (mean ×1.118) and **×1.109** on 1000 users (mean ×1.178), median 7.06 → 6.32 ms per user, 90% of users between ×1.06 and ×1.22. Those runs had both halves of iter 61 in place. After the deletion the segment is a **two-step estimate**, not a direct run: ×1.109 for iter 58 → the iter-61 champion, times the **×0.951** measured for that champion → the shipped code at the frozen recipe ([below](#what-was-deleted-and-what-it-cost)), giving **×1.055**, 6.14 → 6.45 ms per user. The two medians multiply to a median-of-ratios estimate rather than to a measured median, because iter 58's build is no longer on this machine and only the endpoints of each step were timed. The logged product is now ×1.062, which is iter 60 alone.
 
 **One core, not two.** Both worker threads sit on the two SMT siblings of one physical core (1 thread 6.01 ms vs 2 threads 5.36 ms per user), so the second thread adds only 12%: removing work gains ~1:1, while moving work between the threads gains ~nothing.
 
@@ -319,15 +321,20 @@ pointer-chases it.
 (`profiling/measure_paired.py`, both sides on the same recipe, LogLoss from each side's own frozen
 `evaluate_raw`):
 
-| recipe | speed | median ms/user | mean LogLoss |
-| --- | --- | --- | --- |
-| original (frozen) | **×0.951** | 6.142 → 6.452 | 0.317705 → **0.317451** |
-| retuned (shipped) | **×0.932** | 2.617 → 2.861 | 0.317581 → **0.317322** |
+| recipe | speed | median ms/user | mean LogLoss | what the two sides are |
+| --- | --- | --- | --- | --- |
+| original (frozen) | **×0.951** | 6.142 → 6.452 | 0.317705 → **0.317451** | 2026-12-05 iter-61 champion → shipped code |
+| retuned (shipped) | **×0.932** | 2.617 → 2.861 | 0.317581 → **0.317322** | shipped code with the deletion removed → shipped code |
 
-The deletion therefore costs 4.9% of the wall clock at the frozen recipe and 7.3% at the retuned one.
-It is worth more there because rounds 4-5 shrank the kernel's share of the call, so the plan build and
-the layout walk the arena optimised are a bigger part of a 2.6 ms call than of a 6.1 ms one. In
-exchange the mean LogLoss falls by 2.5e-4 / 2.6e-4, which is what iter 61b had been buying with
+The frozen row compares a build from before rounds 4 and 5 with today's code, so it also carries round 5's two bit-for-bit setup trims (the layout truncation and the main thread building the batch it waits for). That is exactly the comparison the code-only row needs - iter 58 → the shipped code at the frozen recipe - and it is why the ×481 chain multiplies no separate ×1.013. The retuned row compares two builds that both have rounds 4 and 5, so ×0.932 is the deletion on its own. Round 5 is bit-for-bit, so neither LogLoss column is affected by it.
+
+At the retuned recipe the deletion costs **7.3%** of the wall clock, and that row is the deletion alone
+(both of its builds have rounds 4 and 5). At the frozen recipe the row reads **4.9% slower**, but that
+is the deletion plus round 5's setup trims, because its starting build predates them; the deletion by
+itself is therefore a little smaller there, and the chain above uses the row as a whole. The deletion
+costs more at the retuned recipe because rounds 4-5 shrank the kernel's share of the call, so the plan
+build and the layout walk the arena optimised are a bigger part of a 2.6 ms call than of a 6.1 ms one.
+In exchange the mean LogLoss falls by 2.5e-4 / 2.6e-4, which is what iter 61b had been buying with
 accuracy.
 
 The two components, measured separately on the 50-user set where the band is defined: the cruder
