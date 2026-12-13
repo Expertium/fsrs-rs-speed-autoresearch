@@ -339,7 +339,10 @@ accuracy.
 
 The two components, measured separately on the 50-user set where the band is defined: the cruder
 transcendentals ×0.980 (mean LogLoss 0.308995 → 0.308567) and the arena ×0.961
-(bit-for-bit: identical parameters and LogLoss on all 50 users).
+(bit-for-bit: identical parameters and LogLoss on all 50 users). The per-user records are in
+`result/removal-1000u-frozen-recipe-paired.json`, `result/removal-1000u-retuned-recipe-paired.json`,
+`result/removal-50u-arena-only-paired.json` and `result/removal-50u-transcendentals-paired.json`, so
+every ratio above can be recomputed from the committed files.
 
 **What it does to the numbers in this file and in the README:**
 
