@@ -14,15 +14,14 @@ pub(super) fn clamp8(x: F, lo: f32, hi: f32) -> F {
 
 /// exp over 8 lanes: 2^n · poly(r), x = n·ln2 + r. Same algorithm as the scalar floor-bench.
 ///
-/// `FAST` (compile-time const): `false` = degree-3 minimax (rel err 7.5e-5) — the accurate version,
-/// now used by EVERY path (including the windowed compute_parameters() recurrence). `true` = degree-2
-/// (rel err 1.7e-3, ONE fewer FMA) — this was iter23's cruder windowed-only trade, but it was
-/// REVERTED 2026-06-04 on cost/benefit (it saved ~6.5% median speed but cost ~0.00025 cp log loss),
-/// so the `true` branch is currently UNUSED (retained for a possible future precision A/B). Portable (c7).
+/// Degree-3 minimax (rel err 7.5e-5), used by EVERY path. The cruder degree-2 variant (rel err
+/// 1.7e-3) is gone: it was accepted as iter23 (2026-06-02), reverted 2026-06-04 on cost/benefit,
+/// re-accepted as iter61b (2026-12-05) and reverted again, so constraint 14 now forbids trading
+/// transcendental accuracy for speed at all. There is exactly one implementation. Portable (c7).
 #[inline(always)]
-pub(super) fn exp8<const FAST: bool>(x: F) -> F {
+pub(super) fn exp8(x: F) -> F {
     // The clamp also maps NaN to -87 (maxps returns its 2nd operand on NaN).
-    exp8_in_range::<FAST>(x.fast_max(F::splat(-87.0)).fast_min(F::splat(88.0)))
+    exp8_in_range(x.fast_max(F::splat(-87.0)).fast_min(F::splat(88.0)))
 }
 
 /// exp8 without its clamp, for arguments already inside [-87, 88]. Every forward call in the
@@ -33,28 +32,23 @@ pub(super) fn exp8<const FAST: bool>(x: F) -> F {
 /// x*LOG2E is then finite and within +-128: ONE plain nearest-even convert gives n exactly as
 /// round() did, without round()'s and round_int()'s NaN/overflow fix-ups (~10 ops/half on SSE2).
 #[inline(always)]
-pub(super) fn exp8_in_range<const FAST: bool>(x: F) -> F {
-    exp2_8_in_range::<FAST>(x * F::splat(LOG2E))
+pub(super) fn exp8_in_range(x: F) -> F {
+    exp2_8_in_range(x * F::splat(LOG2E))
 }
 
 /// 2^y over 8 lanes (= exp8_in_range(y * ln2)); |y| <= ~126. Callers whose exp argument is a
 /// constant times a variable fold log2(e) into the constant (WConsts::l2e) and call this directly.
 #[inline(always)]
-pub(super) fn exp2_8_in_range<const FAST: bool>(y: F) -> F {
+pub(super) fn exp2_8_in_range(y: F) -> F {
     let ni = y.fast_round_int();
     let n = ni.round_float();
     let c = |v: f32| F::splat(v);
-    let p = if FAST {
-        // degree-2 RELATIVE-minimax of exp(r) over [-ln2/2, ln2/2]; max rel err 1.7e-3.
-        let r = (y - n) * F::splat(LN2);
-        c(1.00044314196) + r * (c(1.01486094962) + r * c(0.496258591073))
-    } else {
-        // The degree-3 RELATIVE-minimax of exp(r) over [-ln2/2, ln2/2] (Remez; max rel err 7.5e-5,
-        // profiling/minimax_coeffs.py), written as a polynomial in f = y - n = r / ln2 (so 2^f):
-        // coefficient k times ln2^k. The same approximation, one multiply (n * ln2) less.
-        let f = y - n;
-        c(0.999928073539) + f * (c(0.6932609854635089) + f * (c(0.24261112219325395) + f * c(0.055171669057997336)))
-    };
+    // The degree-3 RELATIVE-minimax of exp(r) over [-ln2/2, ln2/2] (Remez; max rel err 7.5e-5,
+    // profiling/minimax_coeffs.py), written as a polynomial in f = y - n = r / ln2 (so 2^f):
+    // coefficient k times ln2^k. The same approximation, one multiply (n * ln2) less.
+    let f = y - n;
+    let p = c(0.999928073539)
+        + f * (c(0.6932609854635089) + f * (c(0.24261112219325395) + f * c(0.055171669057997336)));
     let bits: I = (ni + I::splat(127)) << 23;
     let two_n: F = bytemuck::cast(bits);
     p * two_n
@@ -63,12 +57,11 @@ pub(super) fn exp2_8_in_range<const FAST: bool>(y: F) -> F {
 /// ln over 8 lanes: x = m·2^e, ln = e·ln2 + minimax(atanh-series) in t=(m-1)/(m+1).
 /// All forward ln inputs are > 0 (stabilities ≥ S_MIN, difficulty ≥ 1, the b/qbase bases > 0).
 ///
-/// `FAST` (compile-time const): `false` = degree-2-in-u minimax (abs err 4.9e-6) — the accurate
-/// version, now used by EVERY path (including the windowed compute_parameters() recurrence). `true` =
-/// degree-1-in-u (abs err 2.3e-4, ONE fewer FMA) — iter23's cruder windowed-only trade, REVERTED
-/// 2026-06-04 on cost/benefit, so the `true` branch is currently UNUSED. Portable (c7).
+/// Degree-2-in-u minimax (abs err 4.9e-6), used by EVERY path. The cruder degree-1-in-u variant
+/// (abs err 2.3e-4) is gone for the same reason as its exp2 counterpart — see exp8's doc and
+/// constraint 14. Portable (c7).
 #[inline(always)]
-pub(super) fn ln8<const FAST: bool>(x: F) -> F {
+pub(super) fn ln8(x: F) -> F {
     let bits: I = bytemuck::cast(x);
     // x > 0, so the sign bit is 0 and bits >> 23 is the biased exponent (no & 0xff needed).
     let e: I = (bits >> 23) - I::splat(127);
@@ -78,13 +71,8 @@ pub(super) fn ln8<const FAST: bool>(x: F) -> F {
     let t = (m - one) / (m + one);
     let t2 = t * t;
     let c = |v: f32| F::splat(v);
-    let poly = if FAST {
-        // degree-1-in-u (u=t^2) minimax of atanh(t)/t over u in [0,1/9]; abs ln err 2.3e-4.
-        c(2.0) * t * (c(0.999650356749) + t2 * c(0.357486937559))
-    } else {
-        // degree-2-in-u minimax; reconstructed abs ln err 4.9e-6 (profiling/minimax_coeffs.py).
-        c(2.0) * t * (c(1.0000073389) + t2 * (c(0.332179529507) + t2 * c(0.226577770996)))
-    };
+    // degree-2-in-u minimax; reconstructed abs ln err 4.9e-6 (profiling/minimax_coeffs.py).
+    let poly = c(2.0) * t * (c(1.0000073389) + t2 * (c(0.332179529507) + t2 * c(0.226577770996)));
     let e_f: F = e.round_float();
     e_f * F::splat(LN2) + poly
 }
@@ -93,7 +81,7 @@ pub(super) fn ln8<const FAST: bool>(x: F) -> F {
 /// by log2(e)), without ln8's e * ln2 multiply. The recurrence keeps its logs in base 2: they only
 /// feed 2^x (exp2_8_in_range) and weight gradients (finish_gw applies the ln2 once per group).
 #[inline(always)]
-pub(super) fn log2_8<const FAST: bool>(x: F) -> F {
+pub(super) fn log2_8(x: F) -> F {
     let bits: I = bytemuck::cast(x);
     let e: I = (bits >> 23) - I::splat(127);
     let mant_bits: I = (bits & I::splat(0x007f_ffff)) | I::splat(127 << 23);
@@ -102,11 +90,8 @@ pub(super) fn log2_8<const FAST: bool>(x: F) -> F {
     let t = (m - one) / (m + one);
     let t2 = t * t;
     let c = |v: f32| F::splat(v);
-    let poly = if FAST {
-        c(2.0 * LOG2E) * t * (c(0.999650356749) + t2 * c(0.357486937559))
-    } else {
-        c(2.0 * LOG2E) * t * (c(1.0000073389) + t2 * (c(0.332179529507) + t2 * c(0.226577770996)))
-    };
+    let poly =
+        c(2.0 * LOG2E) * t * (c(1.0000073389) + t2 * (c(0.332179529507) + t2 * c(0.226577770996)));
     e.round_float() + poly
 }
 
@@ -151,11 +136,11 @@ pub(super) struct Curve8 {
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(super) fn curve8_fwd<const FAST: bool>(
+pub(super) fn curve8_fwd(
     w: &[f32], t: F, s: F, sf: F, d: F, wc: &WConsts, ln_s: F, ln_sf: F,
 ) -> Curve8 {
     let mut c = Curve8::default();
-    curve8_fwd_into::<FAST>(w, t, s, sf, d, wc, ln_s, ln_sf, &mut c);
+    curve8_fwd_into(w, t, s, sf, d, wc, ln_s, ln_sf, &mut c);
     c
 }
 
@@ -164,7 +149,7 @@ pub(super) fn curve8_fwd<const FAST: bool>(
 /// Returns (out, r1).
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(super) fn curve8_fwd_into<const FAST: bool>(
+pub(super) fn curve8_fwd_into(
     w: &[f32], t: F, s: F, sf: F, d: F, wc: &WConsts, ln_s: F, ln_sf: F,
     c: &mut Curve8,
 ) -> (F, F) {
@@ -178,21 +163,21 @@ pub(super) fn curve8_fwd_into<const FAST: bool>(
     let bv = t / s;
     // iter-165: decay2 no longer d-modulated (m2 = w24 plain); ex34 = exp((d-5)*(d_decay-0.3))
     // is now the TIME-SCALE inside b2.
-    let ex34 = exp2_8_in_range::<FAST>((d - k(5.0)) * k(wc.w32m_l));
+    let ex34 = exp2_8_in_range((d - k(5.0)) * k(wc.w32m_l));
     // decay2 / p28 = base2[w26]^inv2 / factor2 are weight-only: hoisted into wc.
     let q2 = bv * F::splat(wc.factor2) * ex34;
     c.q2 = q2;
     let b2 = q2 + k(1.0);
     c.b2 = b2;
-    let ln_b2 = log2_8::<FAST>(b2);
+    let ln_b2 = log2_8(b2);
     c.ln_b2 = ln_b2;
-    let r2 = exp2_8_in_range::<FAST>(F::splat(wc.decay2) * ln_b2);
+    let r2 = exp2_8_in_range(F::splat(wc.decay2) * ln_b2);
     c.r2 = r2;
     // 34-param remap + all-positive offsets: p35=s_short^(s_decay1[w33]-0.3), m1=decay1[w23]*p35,
     // ex34=exp((d-5)*(d_decay[w32]-0.3)), m2=decay2[w24]*ex34, p28=base2[w26]^inv2,
     // p31=s_short^-s_weight_power1[w29], weight1=base_weight1[w27]*p31. ln_w27=ln(base1=w25),
     // ln_w28=ln(base2=w26).
-    let p35 = exp2_8_in_range::<FAST>((sp(33) - k(0.3)) * ln_sf); // ln_sf, ln_s are log2
+    let p35 = exp2_8_in_range((sp(33) - k(0.3)) * ln_sf); // ln_sf, ln_s are log2
     c.p35 = p35;
     let m1 = sp(23) * p35;
     c.m1_live = m1.cmp_gt(k(0.01)) & m1.cmp_lt(k(0.95));
@@ -201,15 +186,15 @@ pub(super) fn curve8_fwd_into<const FAST: bool>(
     c.decay1 = decay1;
     let q1 = k(wc.ln_w27) / decay1;
     c.q1 = q1;
-    let e1 = exp8_in_range::<FAST>(q1.fast_min(k(60.0)));
+    let e1 = exp8_in_range(q1.fast_min(k(60.0)));
     c.e1 = e1;
     let factor1 = e1 - k(1.0);
     c.factor1 = factor1;
     let b1 = a * factor1 + k(1.0);
     c.b1 = b1;
-    let ln_b1 = log2_8::<FAST>(b1);
+    let ln_b1 = log2_8(b1);
     c.ln_b1 = ln_b1;
-    let r1 = exp2_8_in_range::<FAST>(decay1 * ln_b1);
+    let r1 = exp2_8_in_range(decay1 * ln_b1);
     c.r1 = r1;
     // ret = (weight1*r1 + weight2*r2) / (weight1 + weight2), weight1 = base_weight1[w27] *
     // sf^-s_weight_power1[w29], weight2 = base_weight2[w28] * s^s_weight_power2[w30] *
@@ -217,7 +202,7 @@ pub(super) fn curve8_fwd_into<const FAST: bool>(
     // z = ln(weight2/weight1): the same function with ONE exp instead of two (3b reassociation).
     // |z| <= ln(100) + 1.1*ln(36500) + 2.5 + 0.9*ln(36500) < 29, inside exp8's range.
     let zl = k(wc.lz0_l) + sp(30) * ln_s + (d - k(5.0)) * k(wc.w31m_l) + sp(29) * ln_sf;
-    let ez = exp2_8_in_range::<FAST>(zl); // zl = z * log2(e)
+    let ez = exp2_8_in_range(zl); // zl = z * log2(e)
     let oms = k(1.0) / (ez + k(1.0)); // 1 - sig
     c.oms = oms;
     let sig = ez * oms;
@@ -340,7 +325,7 @@ pub(super) struct Stab8 {
 /// cache slot, see curve8_fwd_into); returns the new stability.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(super) fn stab8_fwd_into<const FAST: bool>(
+pub(super) fn stab8_fwd_into(
     w: &[f32], wc: &WConsts, last_s: F, last_d: F, r: F, rating: F, start: usize, aa: f32,
     ln_ls: F, c: &mut Stab8,
 ) -> F {
@@ -350,8 +335,8 @@ pub(super) fn stab8_fwd_into<const FAST: bool>(
     let he = hard_easy8(w, rating, start);
     c.he = he;
     let bb = k(11.0) - last_d;
-    let cc = exp2_8_in_range::<FAST>(k(-w[start + 1]) * ln_ls);
-    let expr = exp2_8_in_range::<FAST>((one - r) * k(wc.l2e[start + 2]));
+    let cc = exp2_8_in_range(k(-w[start + 1]) * ln_ls);
+    let expr = exp2_8_in_range((one - r) * k(wc.l2e[start + 2]));
     c.expr = expr;
     let em1 = expr - one;
     c.acce = k(aa) * cc * em1;
@@ -371,13 +356,13 @@ pub(super) fn stab8_fwd_into<const FAST: bool>(
     if !full {
         return ls_sinc;
     }
-    let ln_ls1 = log2_8::<FAST>(last_s + one);
+    let ln_ls1 = log2_8(last_s + one);
     c.ln_ls1 = ln_ls1;
-    let qbase = exp2_8_in_range::<FAST>(sp(start + 4) * ln_ls1); // (last_s+1)^fail_s_exp[start+4]
+    let qbase = exp2_8_in_range(sp(start + 4) * ln_ls1); // (last_s+1)^fail_s_exp[start+4]
     c.qbase = qbase;
     // fail_d_exp DROPPED: post-lapse stability is D-independent, so the legacy `pr` cache field now
     // holds just rexp (no pp = last_d^-fail_d_exp factor, so ln(last_d) is not needed).
-    let pr = exp2_8_in_range::<FAST>((one - r) * k(wc.l2e[start + 5])); // rexp = exp((1-r)*fail_r_mult[start+5])
+    let pr = exp2_8_in_range((one - r) * k(wc.l2e[start + 5])); // rexp = exp((1-r)*fail_r_mult[start+5])
     c.pr = pr;
     let nsf_fail = sp(start + 3) * pr * (qbase - one);
     c.nsf_fail = nsf_fail;
@@ -547,7 +532,7 @@ pub(crate) fn batch_loss_simd(
                     k(w[0]),
                     rc.cmp_eq(k(2.0)).blend(k(w[1]), rc.cmp_eq(k(3.0)).blend(k(w[2]), k(w[3]))),
                 );
-                let init_d = clamp8(k(w[4]) - exp8::<false>(k(w[5]) * (rc - one)) + one, D_MIN, D_MAX);
+                let init_d = clamp8(k(w[4]) - exp8(k(w[5]) * (rc - one)) + one, D_MIN, D_MAX);
                 s = clamp8(init_s, S_MIN, S_MAX);
                 d = init_d;
                 sf = clamp8(k(0.8) * init_s, S_MIN, S_MAX);
@@ -556,13 +541,13 @@ pub(crate) fn batch_loss_simd(
                 let s_c = clamp8(s, S_MIN, S_MAX);
                 let d_c = clamp8(d, D_MIN, D_MAX);
                 let sf_c = clamp8(sf, S_MIN, S_MAX);
-                let ln_s = log2_8::<false>(s_c);
-                let ln_sf = log2_8::<false>(sf_c);
-                let curve = curve8_fwd::<false>(w, dt, s_c, sf_c, d_c, &wc, ln_s, ln_sf);
+                let ln_s = log2_8(s_c);
+                let ln_sf = log2_8(sf_c);
+                let curve = curve8_fwd(w, dt, s_c, sf_c, d_c, &wc, ln_s, ln_sf);
                 let rr = curve.out;
                 let scratch = &mut Stab8::default();
-                let ns = stab8_fwd_into::<false>(w, &wc, s_c, d_c, rr, rating, 7, wc.aa7, ln_s, scratch);
-                let nsf_raw = stab8_fwd_into::<false>(w, &wc, sf_c, d_c, curve.r1, rating, 15, wc.aa16, ln_sf, scratch);
+                let ns = stab8_fwd_into(w, &wc, s_c, d_c, rr, rating, 7, wc.aa7, ln_s, scratch);
+                let nsf_raw = stab8_fwd_into(w, &wc, sf_c, d_c, curve.r1, rating, 15, wc.aa16, ln_sf, scratch);
                 // POST-LAPSE short reset: on a lapse cap s_short at 0.8 * post-lapse s_long.
                 let nsf = rating.cmp_eq(one).blend(nsf_raw.fast_min(k(0.8) * ns), nsf_raw);
                 let nd = next_d8_fwd(w, d_c, rating, rr, wc.init, true).0;
@@ -575,7 +560,7 @@ pub(crate) fn batch_loss_simd(
         }
         let dts = load8(delta_ts, c0);
         let r = clamp8(
-            curve8_fwd::<false>(w, dts, s, sf, d, &wc, log2_8::<false>(s), log2_8::<false>(sf)).out,
+            curve8_fwd(w, dts, s, sf, d, &wc, log2_8(s), log2_8(sf)).out,
             MIN_R,
             MAX_R,
         );
@@ -587,7 +572,7 @@ pub(crate) fn batch_loss_simd(
         let lbl = load8(labels, c0);
         let wt = load8(weights, c0);
         let arg = one - (lbl - r).fast_max(r - lbl); // 1 - |label - r|  (r already clamped into (0,1))
-        loss += ((k(0.0) - wt) * ln8::<false>(arg)).reduce_add() as f64;
+        loss += ((k(0.0) - wt) * ln8(arg)).reduce_add() as f64;
     }
     // Remainder (< 8 cards) via the scalar path.
     for c in (n_groups * 8)..batch {
@@ -642,7 +627,7 @@ pub(crate) struct Step8 {
 /// The first review (t==0): initialises the state from the rating (mirrors step_fwd's nth0
 /// override, as batch_loss_simd does). It makes no prediction.
 #[inline(always)]
-pub(super) fn first8_fwd<const FAST: bool>(w: &[f32], rating: F) -> ((F, F, F), First8) {
+pub(super) fn first8_fwd(w: &[f32], rating: F) -> ((F, F, F), First8) {
     let k = F::splat;
     let one = k(1.0);
     let rc = clamp8(rating, 1.0, 4.0);
@@ -650,7 +635,7 @@ pub(super) fn first8_fwd<const FAST: bool>(w: &[f32], rating: F) -> ((F, F, F), 
         k(w[0]),
         rc.cmp_eq(k(2.0)).blend(k(w[1]), rc.cmp_eq(k(3.0)).blend(k(w[2]), k(w[3]))),
     );
-    let ex_w5 = exp8_in_range::<FAST>(k(w[5]) * (rc - one));
+    let ex_w5 = exp8_in_range(k(w[5]) * (rc - one));
     let id_in = k(w[4]) - ex_w5 + one;
     let init_d = clamp8(id_in, D_MIN, D_MAX);
     let out = (
@@ -688,11 +673,11 @@ pub(super) fn first8_bwd(c: &First8, g_out: (F, F, F), gw: &mut [F; 34]) {
 /// next-difficulty, then the rating==0 padding passthrough). Returns the new state and the
 /// backward cache.
 #[inline(always)]
-pub(super) fn step8_fwd<const FAST: bool, const PAD: bool>(
+pub(super) fn step8_fwd<const PAD: bool>(
     w: &[f32], dt_raw: F, rating: F, state: (F, F, F), wc: &WConsts,
 ) -> ((F, F, F), Step8) {
     let mut c = Step8::default();
-    let ns = step8_fwd_into::<FAST, PAD>(w, dt_raw, rating, state, wc, &mut c, false);
+    let ns = step8_fwd_into::<PAD>(w, dt_raw, rating, state, wc, &mut c, false);
     (ns, c)
 }
 
@@ -702,7 +687,7 @@ pub(super) fn step8_fwd<const FAST: bool, const PAD: bool>(
 /// group's last step, whose state update feeds no later step, computes its curve only (the loop
 /// runs the same code for it, so the hot code holds one copy of the curve).
 #[inline(always)]
-pub(super) fn step8_fwd_into<const FAST: bool, const PAD: bool>(
+pub(super) fn step8_fwd_into<const PAD: bool>(
     w: &[f32], dt_raw: F, rating: F, state: (F, F, F), wc: &WConsts, slot: &mut Step8, last: bool,
 ) -> (F, F, F) {
     let k = F::splat;
@@ -715,15 +700,15 @@ pub(super) fn step8_fwd_into<const FAST: bool, const PAD: bool>(
         nsf_live, fast_wins, lapse: c_lapse,
     } = slot;
     (*c_s0, *c_d0, *c_sf0, *c_rating) = (last_s, last_d, last_sf, rating);
-    let ln_last_s = log2_8::<FAST>(last_s);
-    let ln_last_sf = log2_8::<FAST>(last_sf);
+    let ln_last_s = log2_8(last_s);
+    let ln_last_sf = log2_8(last_sf);
     // r1 = short component recall — drives the short-trace update (iter-71)
-    let (r, r1) = curve8_fwd_into::<FAST>(w, dt_raw, last_s, last_sf, last_d, wc, ln_last_s, ln_last_sf, curve);
+    let (r, r1) = curve8_fwd_into(w, dt_raw, last_s, last_sf, last_d, wc, ln_last_s, ln_last_sf, curve);
     if last {
         return state;
     }
-    let slow_out = stab8_fwd_into::<FAST>(w, wc, last_s, last_d, r, rating, 7, wc.aa7, ln_last_s, slow);
-    let fast_out = stab8_fwd_into::<FAST>(w, wc, last_sf, last_d, r1, rating, 15, wc.aa16, ln_last_sf, fast);
+    let slow_out = stab8_fwd_into(w, wc, last_s, last_d, r, rating, 7, wc.aa7, ln_last_s, slow);
+    let fast_out = stab8_fwd_into(w, wc, last_sf, last_d, r1, rating, 15, wc.aa16, ln_last_sf, fast);
     let lapse = rating.cmp_eq(one).any();
     *c_lapse = lapse;
     let (nd, pre, dd) = next_d8_fwd(w, last_d, rating, r, wc.init, lapse);
@@ -859,19 +844,19 @@ pub(super) fn loss_and_grad_range_simd(
         while sl > 1 && load8(r_hist, (sl - 1) * batch + c0).reduce_add() == 0.0 {
             sl -= 1;
         }
-        let ((mut s, mut d, mut sf), first) = first8_fwd::<false>(w, load8(r_hist, c0));
+        let ((mut s, mut d, mut sf), first) = first8_fwd(w, load8(r_hist, c0));
         for t in 1..sl {
             let base = t * batch + c0;
-            let (ns, cache) = step8_fwd::<false, true>(w, load8(t_hist, base), load8(r_hist, base), (s, d, sf), &wc);
+            let (ns, cache) = step8_fwd::<true>(w, load8(t_hist, base), load8(r_hist, base), (s, d, sf), &wc);
             (s, d, sf) = ns;
             caches.push(cache);
         }
         let dts = load8(delta_ts, c0);
         let lbl = load8(labels, c0);
         let wt = load8(weights, c0);
-        let ln_s = log2_8::<false>(s);
-        let ln_sf = log2_8::<false>(sf);
-        let fc = curve8_fwd::<false>(w, dts, s, sf, d, &wc, ln_s, ln_sf);
+        let ln_s = log2_8(s);
+        let ln_sf = log2_8(sf);
+        let fc = curve8_fwd(w, dts, s, sf, d, &wc, ln_s, ln_sf);
         let r_raw = fc.out;
         let r = clamp8(r_raw, MIN_R, MAX_R);
         // (loss VALUE skipped — see the fn doc; training discards it, validation uses batch_loss_simd.)
@@ -1005,12 +990,12 @@ pub(crate) fn card_group_grad(
         caches.push(Step8::default());
     }
     let caches = &mut caches[..n_steps];
-    let ((mut s, mut d, mut sf), first) = first8_fwd::<true>(w, load8(r_hist, c0));
+    let ((mut s, mut d, mut sf), first) = first8_fwd(w, load8(r_hist, c0));
     // The steps walk the rows of the [seq, batch] arrays (so no per-step bounds checks).
     let rows = |a| steps_rows(a, batch, n_steps);
     for (t, ((slot, th), rh)) in caches.iter_mut().zip(rows(t_hist)).zip(rows(r_hist)).enumerate() {
         let last = t + 1 == n_steps;
-        (s, d, sf) = step8_fwd_into::<true, false>(w, load8(th, c0), load8(rh, c0), (s, d, sf), wc, slot, last);
+        (s, d, sf) = step8_fwd_into::<false>(w, load8(th, c0), load8(rh, c0), (s, d, sf), wc, slot, last);
     }
     // Reverse pass, from the final state's adjoint 0 (at the last step only its curve's loss counts).
     let mut gw_g = [z; 34];
@@ -1095,18 +1080,18 @@ pub(crate) fn card_loss_simd(
                 let (ls, lsf, ld) =
                     (s, sf, d); // step8_fwd outputs are already clamped
                 clamp8(
-                    curve8_fwd::<false>(
+                    curve8_fwd(
                         w, dt.fast_max(z), ls, lsf, ld, &wc,
-                        log2_8::<false>(ls), log2_8::<false>(lsf),
+                        log2_8(ls), log2_8(lsf),
                     )
                     .out,
                     MIN_R, MAX_R,
                 )
             } else if t == 0 {
-                (s, d, sf) = first8_fwd::<false>(w, rating).0;
+                (s, d, sf) = first8_fwd(w, rating).0;
                 z // t==0 makes no prediction (unused below)
             } else {
-                let (ns, cache) = step8_fwd::<false, true>(w, dt, rating, (s, d, sf), &wc);
+                let (ns, cache) = step8_fwd::<true>(w, dt, rating, (s, d, sf), &wc);
                 (s, d, sf) = ns;
                 clamp8(cache.curve.out, MIN_R, MAX_R)
             };
@@ -1118,7 +1103,7 @@ pub(crate) fn card_loss_simd(
                 let swt = load8(weights, base); // signed weights (signed_weight): the sign is the label
                 let arg = k(1.0) - abs_label_diff(swt, r); // 1 - |label - r|
                 let wt = swt.abs();
-                loss += ((z - wt) * ln8::<false>(arg)).reduce_add() as f64;
+                loss += ((z - wt) * ln8(arg)).reduce_add() as f64;
             }
         }
     }

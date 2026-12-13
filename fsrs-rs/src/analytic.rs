@@ -83,7 +83,7 @@ pub(crate) fn wconsts(w: &[f32]) -> WConsts {
     let m2 = k(w[24]);
     let decay2 = k(0.0) - clamp8(m2, 0.01, 0.95);
     let inv2 = k(1.0) / decay2;
-    let p28 = exp8::<false>(inv2 * k(w[26].ln()));
+    let p28 = exp8(inv2 * k(w[26].ln()));
     let factor2 = p28 - k(1.0);
     WConsts {
         ln_w27: w[25].ln(),
@@ -735,7 +735,7 @@ mod tests {
         let mut worst_exp = 0.0f64;
         let mut x = -87.0f32;
         while x <= 88.0 {
-            let v = exp8::<false>(f32x8::splat(x)).to_array()[0] as f64;
+            let v = exp8(f32x8::splat(x)).to_array()[0] as f64;
             let b = (x as f64).exp();
             worst_exp = worst_exp.max(((v - b) / b).abs());
             x += 0.013;
@@ -747,7 +747,7 @@ mod tests {
         let mut worst_ln = 0.0f64;
         let mut y = 1e-5f32;
         while y <= 4e4 {
-            let v = ln8::<false>(f32x8::splat(y)).to_array()[0] as f64;
+            let v = ln8(f32x8::splat(y)).to_array()[0] as f64;
             let b = (y as f64).ln();
             worst_ln = worst_ln.max((v - b).abs());
             y *= 1.05;
@@ -875,16 +875,14 @@ mod tests {
 
     #[test]
     fn simd_window_grad_matches_scalar_window() {
-        // The f32x8 windowed kernel vs the scalar windowed oracle (same algorithm). The TRAINING
-        // windowed kernel runs the FAST minimax (exp2 deg-2, rel 1.7e-3; log2 deg-1, abs 2.3e-4 in
-        // ln — iter 61b, on top of the accurate exp8 deg-3 / ln8 deg-2 it had from the iter23
-        // revert) plus the s32·ex33 / pp·rexp exp-fusions (iter24); the validation and the O(N²)
-        // paths keep the accurate polynomials. The scalar oracle uses exact libm and the un-fused
-        // form. So the SIMD-vs-libm gradient rel-L2 sits in the e-3 range, DOMINATED by f32-vs-f64,
-        // the FAST polynomials and the fusion (not a backward bug). Backward CORRECTNESS is anchored
-        // by grad_matches_fd (finite-diff) + window_grad_equals_sum_of_prefix_grads (the regrouping
-        // identity); this oracle is only a gross-bug guard, so its tolerance reflects the FAST
-        // windowed minimax. batch%8==0; mixed card lengths + a deliberately-
+        // The f32x8 windowed kernel vs the scalar windowed oracle (same algorithm). The kernel
+        // runs the accurate minimax transcendentals (exp8 deg-3, rel 7.5e-5; ln8 deg-2, abs
+        // 4.9e-6) plus the s32·ex33 / pp·rexp exp-fusions (iter24). The scalar oracle uses exact
+        // libm and the un-fused form, so the SIMD-vs-libm gradient rel-L2 sits in the e-3 range,
+        // DOMINATED by f32-vs-f64 and the fusion (not a backward bug). Backward CORRECTNESS is
+        // anchored by grad_matches_fd (finite-diff) + window_grad_equals_sum_of_prefix_grads (the
+        // regrouping identity); this oracle is only a gross-bug guard. batch%8==0; mixed card
+        // lengths + a deliberately-
         // filtered middle prefix (wts==0 at t==2 for some cards) so the state updates but emits no grad.
         let w: Vec<f32> = crate::DEFAULT_PARAMETERS.to_vec();
         let (batch, seq) = (8usize, 7usize);

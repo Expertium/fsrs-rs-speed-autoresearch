@@ -72,8 +72,10 @@ GREY = "0.70"
 # iterations). The star is a separate annotation carrying the direct paired 1000-user
 # numbers quoted in the README's two-line result table.
 STAR_LABEL = "hyperparameters retuned"
-STAR_SPEEDUP: float | None = 1170.0   # median user, 1000 users, vs the original optimizer
-STAR_TIME_MS: float | None = 2.62     # ... and its median per-user time
+STAR_SPEEDUP: float | None = 1145.0   # median user, 1000 users, vs the original optimizer
+STAR_TIME_MS: float | None = 2.67     # ... and its median per-user time
+# Both carry the measured x0.98 of removing iter 61b's cruder transcendentals (2026-12-13);
+# 1170 / 2.62 ms were measured with that trade in place.
 STAR_FILL = "#FFD400"
 STAR_EDGE = "#7a6000"
 

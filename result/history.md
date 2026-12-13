@@ -27,7 +27,7 @@ Accept metric: **median per-user speed_ratio ≥ 1.05** (constraint 12) AND **sp
 | 20 | 40 | 39 | 1.059 | 7204 | 7196 | 0.999 | 0.997 | ✓ | accepted | Unified BCE -ln(1-|label-r|) (Andrew): vectorize validation ln8 + one-division gradient seed |
 | 21 | 40 | 36 | 1.083 | 7196 | 7187 | 0.999 | 0.997 | ✓ | accepted | dedup card-regroup (bit-for-bit) + exp8 deg-3 minimax (1 fewer FMA) |
 | 22 | 36 | 34 | 1.077 | 7187 | 7180 | 0.999 | 0.998 | ✓ | accepted | hand-roll Adam + param clip on host f32, drop per-step burn tensor round-trips |
-| 23 | 33 | 30 | 1.096 | 7180 | 7219 | 1.005 | 1.014 | ✓ | accepted | Windowed-only cruder minimax via const-generic FAST: exp8 deg3->deg2 + ln8 deg2->deg1; benchmark path bit-for-bit |
+| 23 | 33 | 30 | 1.096 | 7180 | 7219 | 1.005 | 1.014 | ✓ | rejected | Cruder minimax via const-generic FAST (exp8 deg3->deg2, ln8 deg2->deg1): accepted 2026-06-02, reverted 2026-06-04, code deleted 2026-12-13 (constraint 14) |
 | 24 | 30 | 28 | 1.053 | 7219 | 7231 | 1.002 | 1.004 | ✓ | accepted | Fuse 3 exp-pairs/timestep (curve se, stab pr x2) + skip dead last-timestep state-update in validation forward |
 | 25 | 28 | 28 | 1.054 | 7231 | 7257 | 1.004 | 1.009 | ✓ | accepted | Gradient skip-last (curve-only at final timestep) + cached sort-key + merged longest-prefix scan; bit-for-bit |
 | 26 | 27 | 26 | 1.041 | 7257 | 7285 | 1.004 | 1.010 | ✓ | rejected | Per-group padding skip: each group runs only to its longest card, not the batch-wide seq_len |
@@ -65,7 +65,7 @@ Accept metric: **median per-user speed_ratio ≥ 1.05** (constraint 12) AND **sp
 | 58 | 6 | 6 | 1.059 | 11456 | 11390 | 0.994 | 0.986 | ✓ | accepted | iter57 stack plus cards ordered by first appearance, halves-first gradient lane sums |
 | 59 | 6 | 6 | 1.006 | 11390 | 11390 | 1.000 | 1.000 | ✓ | rejected | Merge the mutually exclusive post-lapse exp2s (bit-for-bit, +0.65%) |
 | 60 | 6 | 5 | 1.062 | 11390 | 11599 | 1.018 | 1.046 | ✓ | accepted | O(N) flat arena input: one review buffer instead of 37,970 per-prefix heap blocks |
-| 61 | 5 | 5 | 1.052 | 11599 | 11685 | 1.007 | 1.019 | ✓ | accepted | Card-grouped arena steps (O(cards) plan) plus the FAST degree-2/degree-1 transcendentals in the training forward |
+| 61 | 5 | 5 | 1.019 | 11599 | 11685 | 1.007 | 1.019 | ✓ | rejected | Card-grouped arena steps alone (its FAST half removed by constraint 14): 1.0188, below the 5% floor; the arena stays as an unlogged bit-for-bit trim |
 
-**Cumulative speed_ratio (product of accepted): ×466.252** — upward-biased (winner's curse); anchor periodically vs iter-0 baseline.
+**Cumulative speed_ratio (product of accepted): ×404.343** — upward-biased (winner's curse); anchor periodically vs iter-0 baseline.
 
