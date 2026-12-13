@@ -47,7 +47,7 @@ They are not three estimates of one quantity.
 - **×481, the code-only number**: the end-to-end claim with the training trajectory frozen — four direct 1000-user paired runs chained with the model port, with the round-3 segment re-measured after the deletion. The README states it as "about ×480".
 - **×1088, the retuned number**: the same chain with the optimizer's hyperparameters allowed to change, i.e. with rounds 4 and 5 replacing the trajectory-preserving finish, times the deletion measured at that recipe. The README states it as "about ×1090".
 
-Every round's direct number is *below* that round's product, as expected: round 3's 0.993 is the deletion coming out, since the product cannot count an iteration the code no longer has. The port factor is what lifts the total above the product.
+Every round's direct number is *below* that round's product, as expected: round 3's 0.993 is the deletion coming out - the direct segment is measured on the shipped code, which no longer has iter 61, while the logged 1.062 is what iter 60 alone was worth before iter 61 existed. The port factor is what lifts the total above the product.
 
 | round | product of accepted ratios (50 users) | direct 1000-user | ratio |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ Every round's direct number is *below* that round's product, as expected: round 
 = 481
 ```
 
-The three factors multiply to ×0.868; the port factor ×1.37 is larger, so the composed total lands at about ×481 before round 5. Round 1 shrinks the most (0.954), because the 50-user product runs high against the 1000-user measurement. Round 3's 0.993 is mostly the deletion: the direct chain is the shipped code, and the product deliberately excludes an iteration that is no longer in it. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
+The three factors multiply to ×0.868; the port factor ×1.37 is larger, so the composed total lands at about ×481 before round 5. Round 1 shrinks the most (0.954), because the 50-user product runs high against the 1000-user measurement. Round 3's 0.993 is the deletion: the direct chain is the shipped code, which no longer has iter 61, while the product's 1.062 is iter 60 alone as it measured before iter 61 existed. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
 
 The two headline numbers in the README are the same chain with and without the retune:
 
