@@ -1,6 +1,6 @@
 # fsrs-rs-speed-autoresearch
 
-An **autoresearch loop** that made [FSRS-rs](https://github.com/open-spaced-repetition/fsrs-rs) parameter optimization **about ×500 faster** with the training recipe frozen — same optimizer, same learning rate, epochs, batch size and seed — and **about ×1145 faster** once the optimizer's own hyperparameters were allowed to move. Accuracy stayed where it was. Now Anki users can spend less time watching the optimization progress bar and more time doing reviews.
+An **autoresearch loop** that made [FSRS-rs](https://github.com/open-spaced-repetition/fsrs-rs) parameter optimization **about ×480 faster** with the training recipe frozen — same optimizer, same learning rate, epochs, batch size and seed — and **about ×1090 faster** once the optimizer's own hyperparameters were allowed to move. Accuracy stayed where it was. Now Anki users can spend less time watching the optimization progress bar and more time doing reviews.
 
 An AI agent proposes a change, measures it under a strict protocol, and keeps it only if it clears both the speed and the accuracy bars. The FSRS-7 formulas themselves were never touched. A lot of these improvements have been merged into FSRS-rs ([PR #411](https://github.com/open-spaced-repetition/fsrs-rs/pull/411), [#419](https://github.com/open-spaced-repetition/fsrs-rs/pull/419)). Inspired by AlphaEvolve and [Andrej Karpathy's "autoresearch"](https://github.com/karpathy/autoresearch); see also [my other autoresearch repo](https://github.com/Expertium/fsrs-autoresearch) and an [LLM benchmark based on this repo](https://github.com/Expertium/fsrs-optimizer-bench).
 
@@ -9,7 +9,7 @@ An AI agent proposes a change, measures it under a strict protocol, and keeps it
 Logarithmic Y axes:
 [![The same two panels with logarithmic y axes](result/history_plot_log.png)](result/history_plot_log.png)
 
-*Green: one point per accepted change, each timed against the then-current champion, compounded into a cumulative speedup (top) and the median per-user time it was measured at (bottom). The **yellow star** marks the second row of the table below: the same optimizer with its hyperparameters retuned. The curve compounds the campaign's own per-change ratios, so it ends at ×404 — about a fifth below the table's direct end-to-end figures. Two wins the campaign accepted and later removed (iters 23 and 61b, the cruder transcendentals) are struck from the product, and the product is upward-biased by selection; DETAILS.md reconciles the two numbers.*
+*Green: one point per accepted change, each timed against the then-current champion, compounded into a cumulative speedup (top) and the median per-user time it was measured at (bottom). The **yellow star** marks the second row of the table below: the same optimizer with its hyperparameters retuned. The curve compounds the campaign's own per-change ratios, so it ends at ×404 — about a sixth below the table's direct end-to-end figures. Two wins the campaign accepted and later removed (iters 23 and 61, the cruder transcendentals and the sub-5% arena) are struck from the product, and the product is upward-biased by selection; DETAILS.md reconciles the two numbers.*
 
 > **Working on this repo (human or AI)? Read [`CLAUDE.md`](CLAUDE.md) first** — the authoritative spec: goal, protocol, constraints, acceptance bars, code map and profiling findings. [`DETAILS.md`](DETAILS.md) is the long-form record: the paired timing protocol, why the compounded product is slightly optimistic, the measurements behind every number above, and every negative result.
 
@@ -19,11 +19,11 @@ Median user, 1000-user split of [anki-revlogs-10k](https://huggingface.co/datase
 
 | build | speedup | mean LogLoss |
 | --- | --- | --- |
-| **code only** — the training trajectory is untouched | **×500** | 0.3177 |
-| **+ retuned hyperparameters** — NAdam instead of Adam, lr 0.0118 → 0.024, batch 512 → 192, a 400-step per-user budget instead of a pass count, decoupled anchor decay instead of an L2 gradient term | **×1145** | 0.3176 |
+| **code only** — the training trajectory is untouched | **×481** | 0.3175 |
+| **+ retuned hyperparameters** — NAdam instead of Adam, lr 0.0118 → 0.024, batch 512 → 192, a 400-step per-user budget instead of a pass count, decoupled anchor decay instead of an L2 gradient term | **×1088** | 0.3173 |
 
 The first row shows the results of the campaign run under the original training recipe; the second row shows the results after re-tuning the hyperparameters of the optimizer, which changes the training trajectory but not FSRS formulas.
-In the code-only era the big wins were a hand-written analytic gradient instead of autodiff, SIMD across eight cards, one expanding-window pass instead of per-prefix re-runs, and a batch plan built once and shared by two threads; [`DETAILS.md`](DETAILS.md) has the full story. On this machine the median user's optimizer call went from roughly 3 s to 2.6 ms. Both table rows were measured with iter 61b's cruder transcendentals in place; that trade is now removed (constraint 14), and re-measuring the removal on the same harness reads 2.0% slower for a 4.3e-4 *lower* mean LogLoss, which is how the two figures above were corrected.
+In the code-only era the big wins were a hand-written analytic gradient instead of autodiff, SIMD across eight cards, one expanding-window pass instead of per-prefix re-runs, and a batch plan built once and shared by two threads; [`DETAILS.md`](DETAILS.md) has the full story. On this machine the median user's optimizer call went from roughly 3 s to 2.6 ms. Both rows were measured with iters 61a and 61b in place. Both are now out of the code (constraint 14 for the cruder transcendentals, the 5% floor for 61a), and the removal was re-measured end to end on the same 1000 users: **4.9% slower** at the original recipe and **7.3% slower** at the retuned one, for mean LogLoss **2.5e-4 / 2.6e-4 lower**. The two figures above carry those measured factors; [`DETAILS.md`](DETAILS.md) has both paired runs.
 
 ## How a change gets accepted
 

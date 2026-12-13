@@ -37,44 +37,45 @@ The top panel of the progress plot is a **product of measured ratios**, and that
 1. **Selection bias.** A candidate is kept only if its *measured* median speedup clears 1.05. Each measurement carries some noise, so the bar preferentially admits iterations whose noise landed favourably: a change whose true speedup is 1.045 but measured 1.055 is recorded at 1.055, while the unlucky mirror case is rejected and never counted.
 2. **Multiplicative compounding.** The line multiplies dozens of noisy ratios, so the small upward biases multiply too.
 
-The fix is to **re-anchor**: measure the current champion directly against an old baseline in one paired session. That single ratio has no accept/reject filter, so it is unbiased. At iter 18 the product read ×65.5 against a direct ×62.0 (~5% high). In round 2 the product from iter 27 to iter 58 is ×3.70 against a direct paired ×3.38 on 50 users. (Early in round 2 the 10-worker load understated some wins, so the gap is not purely winner's curse.) In round 3 the product from iter 58 to iter 61 is ×1.062 (iter 60 alone, because iter 61 is struck) against a direct paired ×1.10 on 50 users — that run had the cruder transcendentals in place, so the measured ×0.98 for removing them puts the direct chain at ×1.078. The final word is the 1000-user validation.
+The fix is to **re-anchor**: measure the current champion directly against an old baseline in one paired session. That single ratio has no accept/reject filter, so it is unbiased. At iter 18 the product read ×65.5 against a direct ×62.0 (~5% high). In round 2 the product from iter 27 to iter 58 is ×3.70 against a direct paired ×3.38 on 50 users. (Early in round 2 the 10-worker load understated some wins, so the gap is not purely winner's curse.) In round 3 the product from iter 58 to iter 61 is ×1.062 (iter 60 alone, because iter 61 is struck) against a direct paired ×1.10 on 50 users; with both halves of iter 61 deleted and the segment re-measured end to end on 1000 users, it is ×1.055 (the recorded ×1.109 times the measured ×0.951). The final word is the 1000-user validation.
 
 ### How the plotted product and the two headline numbers fit together
 
 They are not three estimates of one quantity.
 
 - **×404** is the progress plot: the product of the accepted iterations' 50-user median ratios, all on one model version (the pre-port prototype). It leans high, as described above, and it counts only the wins that are still in the code (iters 23 and 61 are struck).
-- **×500, the code-only number**: the end-to-end claim with the training trajectory frozen — four direct 1000-user paired runs chained with the model port. The README states it as "about ×500".
-- **×1145, the retuned number**: the same chain with the optimizer's hyperparameters allowed to change, i.e. with rounds 4 and 5 replacing the trajectory-preserving finish. The README states it as "about ×1145".
+- **×481, the code-only number**: the end-to-end claim with the training trajectory frozen — four direct 1000-user paired runs chained with the model port, with the round-3 segment re-measured after the deletion. The README states it as "about ×480".
+- **×1088, the retuned number**: the same chain with the optimizer's hyperparameters allowed to change, i.e. with rounds 4 and 5 replacing the trajectory-preserving finish, times the deletion measured at that recipe. The README states it as "about ×1090".
 
-Every round's direct number is *below* that round's product, as expected — round 3 is now the exception, because its product strikes a bit-for-bit ×1.019 that the direct chain contains. The port factor is what lifts the total above the product.
+Every round's direct number is *below* that round's product, as expected: round 3's 0.993 is the deletion coming out, since the product cannot count an iteration the code no longer has. The port factor is what lifts the total above the product.
 
 | round | product of accepted ratios (50 users) | direct 1000-user | ratio |
 | --- | --- | --- | --- |
 | 1 (iters 0–27) | ×102.9 | ×98.2 | 0.95 |
 | 2 (iters 28–58) | ×3.70 | ×3.39 | 0.92 |
-| 3 (iters 59–61) | ×1.062 | ×1.087 | 1.02 |
+| 3 (iters 59–61) | ×1.062 | ×1.055 | 0.99 |
 | finished-model port | not in the log | ×1.37 | — |
 
 ```
-404.34 × (98.2/102.9) × (3.39/3.70) × (1.087/1.062) × 1.37
-= 404.34 × 0.954 × 0.916 × 1.024 × 1.37
-= 495
+404.34 × (98.2/102.9) × (3.39/3.70) × (1.055/1.062) × 1.37
+= 404.34 × 0.954 × 0.916 × 0.993 × 1.37
+= 481
 ```
 
-The three factors multiply to ×0.895; the port factor ×1.37 is larger, so the composed total lands at about ×495 before round 5. Round 1 shrinks the most (0.954), because the 50-user product runs high against the 1000-user measurement. Round 3's factor is now *above* 1: its product strikes iter 61a's bit-for-bit ×1.019, which is below the 5% floor and so cannot be logged as an accepted iteration, while the arena it introduced stays in the build and the direct chain contains it. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
+The three factors multiply to ×0.868; the port factor ×1.37 is larger, so the composed total lands at about ×481 before round 5. Round 1 shrinks the most (0.954), because the 50-user product runs high against the 1000-user measurement. Round 3's 0.993 is mostly the deletion: the direct chain is the shipped code, and the product deliberately excludes an iteration that is no longer in it. The port has no entry in `result/history.jsonl`, because it changed the model version rather than the optimizer, so the plot cannot show it.
 
 The two headline numbers in the README are the same chain with and without the retune:
 
 ```
-98.2 (round 1) × 1.37 (port) × 3.39 (round 2) × 1.087 (round 3) = 495.6
-495.6 × 1.013 (round 5, bit-for-bit)                        = 502   -> README "about ×500"
-495.6 × 2.31 (rounds 4 + 5 together; 2.28 × 1.013)          = 1145  -> README "about ×1145"
+98.2 (round 1) × 1.37 (port) × 3.39 (round 2) × 1.055 (round 3) = 481.0  -> README "about ×480"
+505.8 (= the same chain with the recorded 1.109) × 1.013 (round 5) = 512
+505.8 × 2.31 (rounds 4 + 5 together; 2.28 × 1.013)          = 1168
+1168 × 0.932 (the deletion at the retuned recipe)             = 1088  -> README "about ×1090"
 ```
 
-Both are the paired median over the same 1000 users. Round 5 is bit-for-bit, so it belongs to both rows; the only difference between them is the optimizer's hyperparameters (round 4). Accuracy: mean LogLoss 0.3177 for the code-only chain and 0.3176 for the retuned build, against 0.3175 for the original optimizer — all three as measured with iter 61b's cruder transcendentals in place. That trade is now removed (see [The cruder transcendentals, removed for good](#the-cruder-transcendentals-removed-for-good)), which reads 4.3e-4 *better* on the 50-user set (0.308995 → 0.308567) and 2.5e-4 on 1000 users, so the shipped build is a little more accurate than these rows and the speed figures above carry the measured ×0.98 of taking it out. Neither headline row was re-run end to end.
+Both are the paired median over the same 1000 users. Round 5 is bit-for-bit, so it belongs to both rows; the only difference between them is the optimizer's hyperparameters (round 4). Accuracy: mean LogLoss **0.3175** for the code-only row (the frozen recipe) and **0.3173** for the retuned one, against 0.3175 for the original optimizer. Those two numbers come from the new paired runs' own `evaluate()`, i.e. they are measured on the shipped code rather than inherited: deleting iter 61's cruder transcendentals gave back the 2.5e-4 they had been costing, so the frozen recipe is exactly as accurate as it started.
 
-The progress plot carries the retune as a **yellow star** past the last iteration rather than as a point on the curve, because it is not an arena iteration and must not enter the compounded product in `result/history.jsonl`. The star is drawn at ×1145 (top panel, direct 1000-user figure) and at 2.67 ms median per-user time (bottom panel) — the retuned figures with the same ×0.98 correction, and it is set by `STAR_SPEEDUP` / `STAR_TIME_MS` at the top of `plot_history.py`.
+The progress plot carries the retune as a **yellow star** past the last iteration rather than as a point on the curve, because it is not an arena iteration and must not enter the compounded product in `result/history.jsonl`. The star is drawn at ×1088 (top panel, direct 1000-user figure) and at 2.86 ms median per-user time (bottom panel, measured on the shipped build), and it is set by `STAR_SPEEDUP` / `STAR_TIME_MS` at the top of `plot_history.py`. It sits *above* the curve's last point on the time panel because the deletion made the shipped build slower than the 2026-12-05 champion.
 
 ## Round 1 in detail
 
@@ -89,7 +90,7 @@ The champion's mean LogLoss was +0.0014 vs iter-0 on this set, about one band-wi
 
 ### The cruder transcendentals, tried and reverted twice
 
-One accepted change (iter 23, a cruder polynomial for `exp`/`ln` in the windowed kernel) was **undone** in June 2026: it cost ~0.0004 LogLoss for what re-measured as only ~5–6% speed, because a later change had already removed most of the work it targeted. So the round-1 champion is ×98.2 at mean LogLoss 0.3110 (50 users) rather than the ×103.8 / 0.3112 that the campaign had measured on 1000 users with that change in place. The same trade came back as iter 61b in round 3 and was reverted again; the const-generic `FAST` switch and both cruder polynomial pairs are now **deleted**, and both iterations are struck from the log, so the plot's round-1 product reads ×102.9 rather than ×112.7. [The cruder transcendentals, removed for good](#the-cruder-transcendentals-removed-for-good) has the measurement.
+One accepted change (iter 23, a cruder polynomial for `exp`/`ln` in the windowed kernel) was **undone** in June 2026: it cost ~0.0004 LogLoss for what re-measured as only ~5–6% speed, because a later change had already removed most of the work it targeted. So the round-1 champion is ×98.2 at mean LogLoss 0.3110 (50 users) rather than the ×103.8 / 0.3112 that the campaign had measured on 1000 users with that change in place. The same trade came back as iter 61b in round 3 and was reverted again; the const-generic `FAST` switch and both cruder polynomial pairs are now **deleted**, and both iterations are struck from the log, so the plot's round-1 product reads ×102.9 rather than ×112.7. [The cruder transcendentals, removed for good](#what-was-deleted-and-what-it-cost) has the measurement.
 
 ### Buying accuracy back with more epochs
 
@@ -104,7 +105,7 @@ The round-1 champion ran 8 epochs. Its ~0.0012 LogLoss cost vs the original is f
 
 ### Finished-model port and dropped per-epoch validation
 
-The optimizer was then ported to the finished FSRS-7 model, and its per-epoch validation pass (for best-epoch selection) was replaced by a fixed 9-epoch schedule. On 1000 users that was a **net ×1.37** (median 34.0 → 24.0 ms/user) and slightly *more* accurate (mean LogLoss 0.31766 → 0.31744). The 34.0 side is the **finished model still at 8 epochs with its validation pass**, not the round-1 champion: that build's 1000-user record also reads 34.0 ms, by coincidence (its 50-user LogLoss is 0.3110, while this run's 1000-user LogLoss is 0.3177). The paired run is logged in `profiling/noval1k_run.log`. The validation pass alone cost ×1.53 at fixed epochs, with bit-for-bit identical weights. The ×1.37 itself is measured within one model; the ×98.2 it composes with was measured on the pre-release model, so the product spans two versions rather than measuring one chain. It is not an arena iteration and has no entry in `result/history.jsonl`, so the progress plot cannot show it: the ×404 product is the campaign log, and the ×500 headline is the chain that includes this port.
+The optimizer was then ported to the finished FSRS-7 model, and its per-epoch validation pass (for best-epoch selection) was replaced by a fixed 9-epoch schedule. On 1000 users that was a **net ×1.37** (median 34.0 → 24.0 ms/user) and slightly *more* accurate (mean LogLoss 0.31766 → 0.31744). The 34.0 side is the **finished model still at 8 epochs with its validation pass**, not the round-1 champion: that build's 1000-user record also reads 34.0 ms, by coincidence (its 50-user LogLoss is 0.3110, while this run's 1000-user LogLoss is 0.3177). The paired run is logged in `profiling/noval1k_run.log`. The validation pass alone cost ×1.53 at fixed epochs, with bit-for-bit identical weights. The ×1.37 itself is measured within one model; the ×98.2 it composes with was measured on the pre-release model, so the product spans two versions rather than measuring one chain. It is not an arena iteration and has no entry in `result/history.jsonl`, so the progress plot cannot show it: the ×404 product is the campaign log, and the ×481 headline is the chain that includes this port.
 
 ### How much of round 1 was "free" vs a precision trade?
 
@@ -122,19 +123,19 @@ Round 2, by contrast, was mostly exact: 10 of its 16 accepted iterations reprodu
 
 ## Round 3 in detail
 
-Round 3 (iters 59–61) was about the **shape of the training data**, not the arithmetic — except for 61b, which traded transcendental accuracy, and has since been removed.
+Round 3 (iters 59–61) was about the **shape of the training data**, not the arithmetic — except for 61b, which traded transcendental accuracy. Both halves of iter 61 have since been deleted; only iter 60 (the flat arena itself) is in the code.
 
 - **iter 60 (bit-for-bit, ×1.062).** The timed region used to free 37,970 `FSRSItem`s, each owning its own heap block of reviews. A leak probe (never freeing them) put that at 5.3% of a large user's time, with the kernel at 74.5%. The binding now hands Rust one flat *arena* — every card's reviews concatenated, an offsets table, and one `u64` per scored step — and the plan built from it is identical (same batches, same reduction order), so the weights are bit-for-bit.
-- **iter 61a (bit-for-bit, ×1.019 on its own).** Storing the arena's steps *card-grouped* makes the plan O(cards) instead of O(steps): a card's longest prefix is its last step and its prediction count is its step count, so the hash index and the link array disappear. Plan build on the largest user: 0.9 ms → 0.6 µs. It is below the 5% floor, so it is not an accepted iteration and the log strikes it; the arena stays in the build as an unlogged bit-for-bit trim.
+- **iter 61a (bit-for-bit, ×1.019 on its own) — REMOVED 2026-12-13.** Storing the arena's steps *card-grouped* makes the plan O(cards) instead of O(steps): a card's longest prefix is its last step and its prediction count is its step count, so the hash index and the link array disappear. Plan build on the largest user: 0.9 ms → 0.6 µs. It was logged at ×1.019 because the median user took 5.4 ms in December; rounds 4 and 5 then made the rest of the call cheaper, so in today's build (2.6 ms) the same saving re-measures at **×1.040** (50 users, paired, bit-for-bit: identical parameters and LogLoss). It is below the 5% floor, so it cannot be an accepted iteration, and an unlogged trim is exactly what the log must not contain: the card-grouped storage, the hash-index-free `new_arena` and the one-walk layout it enabled are all deleted, and the arena is back to one `u64` per scored step in training order with a `link` chain that `layout` pointer-chases.
 - **iter 61b (×1.052 for 61a + 61b together; this part was measured on top of 61a, so its own marginal is ×1.033) — REMOVED 2026-12-13.** The training forward switched to the degree-2 relative-minimax `exp2` (1.7e-3) and a degree-1 `log2` (2.3e-4 absolute in ln) — one FMA less per transcendental, ~17 per timestep — while the validation path and the frozen `evaluate()` kept the accurate polynomials. Mean LogLoss 0.308260 → 0.308283 on the 50 users the band is defined on (+2.3e-5, below the 1e-4 equal-wall-clock trigger); on 1000 users the same trade reads 0.317451 → 0.317705 (+2.5e-4), inside the band's width. It cleared every gate the campaign had, and it is gone anyway: constraint 14 forbids the trade, so the accurate polynomials are now the only ones in the build and the log records iter 61 as rejected.
 
 **Which entry point carries the round-3 gains.** The arena is an optional field of `ComputeParametersInput`, and the campaign's timed call fills it: `compute_parameters_raw` is the bit-for-bit twin the paired protocol times for both sides of every comparison, so each ratio is arena-vs-arena (and, before the arena existed, item-vs-item under the same protocol). A caller that hands over prefix items — `compute_parameters(train_set, card_ids)`, which `compute_parameters.py` and `benchmark.py` use — trains the identical model through the older plan and does not get the iter-60/61 representation speedup. Both entry points were timed identically in every iteration, so the campaign's comparisons stay valid; the round-3 factor is a property of the arena path.
 
-**Where the time went after iter 61** (`FSRS_PROFILE`, median user, 19.9k scored steps, 4.82 ms wall): gradient kernel 4.1 ms, batch layout 0.4 ms, gradient reduction 0.2 ms, Adam 0.1 ms, plan ~0 (this profile was taken with 61b in place; with the accurate transcendentals the kernel's share is a little larger). Everything except the kernel is hidden behind it on the second thread — ablating the entire recency weight is worth only ×1.010 — so only kernel instruction count can pay. The measured cost model: one transcendental ≈ 1% of the wall clock, ~10 kernel instructions ≈ 1%, and all 15 per-step divisions together only 3.2%.
+**Where the time went after iter 61** (`FSRS_PROFILE`, median user, 19.9k scored steps, 4.82 ms wall): gradient kernel 4.1 ms, batch layout 0.4 ms, gradient reduction 0.2 ms, Adam 0.1 ms, plan ~0 (this profile was taken with iters 61a and 61b in place; with both deleted the plan and the layout cost more and the kernel's share is a little larger). Everything except the kernel is hidden behind it on the second thread — ablating the entire recency weight is worth only ×1.010 — so only kernel instruction count can pay. The measured cost model: one transcendental ≈ 1% of the wall clock, ~10 kernel instructions ≈ 1%, and all 15 per-step divisions together only 3.2%.
 
 **Dead ends measured** with the paired protocol: merging the two mutually exclusive post-lapse exponentials (×1.0065 — correct and bit-for-bit, but under the floor); a 4-card-per-lane kernel for the whole run (×0.948, iter 34); cached reciprocals instead of divisions (×0.989); fat LTO with one codegen unit (×1.0009); the `exp2` polynomial in Estrin form (×1.0066); a degree-1 `exp2` (×1.0566, but mean LogLoss 0.3166 — outside the band, and forbidden outright since constraint 14); and a stronger model's structural suggestion, clustering lapse-free cards so the post-lapse block can be skipped (×0.9936 — the median-by-size user lapses on 54% of its reviews, so only 52% → 54% of group-steps become block-free).
 
-**Anchor and validation.** Direct paired runs of the iter-58 champion against the iter-61 champion: **×1.10** on 50 users (mean ×1.118) and **×1.109** on 1000 users (mean ×1.178), median 7.06 → 6.32 ms per user, 90% of users between ×1.06 and ×1.22. Those runs had iter 61b in place, so the measured ×0.98 for removing it puts the direct chain at ×1.078 on 50 users and ×1.087 on 1000 users (median 7.06 → 6.45 ms). The logged product is now ×1.062, which is iter 60 alone.
+**Anchor and validation.** Direct paired runs of the iter-58 champion against the iter-61 champion: **×1.10** on 50 users (mean ×1.118) and **×1.109** on 1000 users (mean ×1.178), median 7.06 → 6.32 ms per user, 90% of users between ×1.06 and ×1.22. Those runs had both halves of iter 61 in place. Re-measured end to end after the deletion (1000 users, paired, original recipe, [below](#what-was-deleted-and-what-it-cost)): **×1.055**, median 6.14 → 6.45 ms per user. The logged product is now ×1.062, which is iter 60 alone.
 
 **One core, not two.** Both worker threads sit on the two SMT siblings of one physical core (1 thread 6.01 ms vs 2 threads 5.36 ms per user), so the second thread adds only 12%: removing work gains ~1:1, while moving work between the threads gains ~nothing.
 
@@ -270,54 +271,77 @@ data per step by 8, which under a fixed step budget means 8x fewer updates rathe
 padding lanes are what buys many small steps for those users. For the same reason the size-dependent
 step budget was refuted again offline (see round 4).
 
-**One walk per card through the layout (bit-for-bit, x1.0015 median).** The arena stores a
-card's scored steps ascending in `t`, so the delta/rating write and the weight write became one
-ascending walk: no second pass, no per-slot index multiply, no re-read of the rating, and the weight
-array comes from plain zeroed memory (a padded lane's +0.0 reads as `|swt| = 0`) instead of a `-0.0`
-fill. The layout pass itself went **0.50 -> 0.32 ms** (user 743) and **1.27 -> 0.85 ms** (user 597)
-per layout with `FSRS_LREP=5` (the same data laid out 5 times, so the training is untouched) - a
-1.5x. End to end on 1000 users it is worth only **x1.0015 median, x1.0046 mean**: the layout is
-almost entirely hidden behind the kernel on the other SMT thread. Kept because it is strictly less
-work and bit-for-bit (parameters identical on 11 users including the largest). Record:
-`result/optpipe8-paired-1000u.json`. Lesson: the earlier "a 2x-faster layout is worth ~25%" was an
-inference from the exposed half of the layout, and it was wrong by more than 10x.
+**One walk per card through the layout (bit-for-bit, x1.0015 median) - removed with iter 61a.**
+The arena stored a card's scored steps ascending in `t`, so the delta/rating write and the weight
+write became one ascending walk: no second pass, no per-slot index multiply, no re-read of the
+rating, and the weight array came from plain zeroed memory (a padded lane's +0.0 reads as
+`|swt| = 0`) instead of a `-0.0` fill. The layout pass itself went **0.50 -> 0.32 ms** (user 743) and
+**1.27 -> 0.85 ms** (user 597) per layout with `FSRS_LREP=5` (the same data laid out 5 times, so the
+training is untouched) - a 1.5x. End to end on 1000 users it was worth only **x1.0015 median,
+x1.0046 mean**: the layout is almost entirely hidden behind the kernel on the other SMT thread. It
+needed the card-grouped storage, so it went out with iter 61a (it was never in the headline chain,
+which carries the x1.013 of the two changes above it). Record: `result/optpipe8-paired-1000u.json`.
+Lesson: the earlier "a 2x-faster layout is worth ~25%" was an inference from the exposed half of the
+layout, and it was wrong by more than 10x.
 
 **Harnesses added:** `profiling/ab_time.py` (alternating in-process A/B on chosen users, which is
 where the LREP and skip ablations were measured) and `profiling/check_bitexact.py` (parameter-exact
 comparison of a candidate `.pyd` against a reference one, the cheapest correctness gate before a
 paired run).
 
-## The cruder transcendentals, removed for good
+## What was deleted, and what it cost
 
-`exp` and `ln` are the most expensive instructions in the training kernel, so a cheaper polynomial is
-a tempting lever, and it has been pulled twice. Iter 23 (round 1) replaced the accurate minimax
-polynomials with a cruder pair in the windowed kernel: accepted at ×1.0958, reverted on 2026-06-04,
-because a later change had already removed most of the work it targeted, so the 5–6% it measured
-bought 4e-4 of LogLoss for very little. Iter 61b (round 3) made the same trade again in the training
-forward: accepted at ×1.052 together with iter 61a, reverted again by Andrew's decree.
+Two things the campaign accepted are no longer in the code, and the log no longer counts them:
+iters 23 and 61b (the cruder transcendentals, a lever Andrew has reverted twice and constraint 14 now
+forbids) and iter 61a, the card-grouped arena that cleared every gate except the 5% floor.
 
-The code that made both possible was a const-generic `FAST` flag threaded through every kernel
-function, with a second, cruder polynomial pair compiled in behind it. On 2026-12-13 that machinery
-and both cruder pairs were **deleted**: `kernel_simd.rs` now holds one implementation of each
-transcendental (degree-3 `exp`, degree-2 `ln`), and constraint 14 in [`CLAUDE.md`](CLAUDE.md) forbids
-reintroducing the trade — a cheaper `exp`/`ln`, a lookup table or fast-math is rejected on sight,
-however much time it saves.
+**The transcendentals.** `exp` and `ln` are the most expensive instructions in the training kernel,
+so a cheaper polynomial is a tempting lever, and it has been pulled twice. Iter 23 (round 1) replaced
+the accurate minimax polynomials with a cruder pair in the windowed kernel: accepted at ×1.0958,
+reverted on 2026-06-04, because a later change had already removed most of the work it targeted, so
+the 5-6% it measured bought 4e-4 of LogLoss for very little. Iter 61b (round 3) made the same trade
+again in the training forward, ×1.033 on its own on top of 61a. The code that made both possible
+was a const-generic `FAST` flag threaded through every kernel function, with a second, cruder
+polynomial pair compiled in behind it. On 2026-12-13 that machinery and both cruder pairs were
+**deleted**: `kernel_simd.rs` holds one implementation of each transcendental (degree-3 `exp`,
+degree-2 `ln`), and constraint 14 in [`CLAUDE.md`](CLAUDE.md) forbids reintroducing the trade - a
+cheaper `exp`/`ln`, a lookup table or fast-math is rejected on sight, however much time it saves.
 
-**What the removal costs** (paired A/B, 50 users, `profiling/measure_paired.py`, champion with the
-trade against champion without it): **×0.980**, i.e. 2.0% slower, 2.549 → 2.598 ms median per user,
-for a **4.3e-4 lower** mean LogLoss (0.308995 → 0.308567). On 1000 users the trade was worth 2.5e-4
-when it went in, so the shipped build is slightly more accurate than the two headline rows were
-measured to be.
+**The arena.** Iter 61a stored the arena's steps card-grouped, which made the plan O(cards) instead of
+O(steps) and let the layout do one ascending walk per card. It is bit-for-bit, and in today's build it
+is worth ×1.040 (see the round-3 notes above) - but it was measured at ×1.019 when it was
+accepted, i.e. below the 5% floor, so it was never a legal accepted iteration and lived on as an
+unlogged trim. The log is meant to be the code, so it is deleted too: the arena is back to one `u64`
+per scored step in training order, `new_arena` builds its `link` array again, and the layout
+pointer-chases it.
 
-Two knock-on effects on the numbers in this file and in the README:
+**What the deletion costs**, measured end to end on the 1000-user split with the paired protocol
+(`profiling/measure_paired.py`, both sides on the same recipe, LogLoss from each side's own frozen
+`evaluate_raw`):
+
+| recipe | speed | median ms/user | mean LogLoss |
+| --- | --- | --- | --- |
+| original (frozen) | **×0.951** | 6.142 → 6.452 | 0.317705 → **0.317451** |
+| retuned (shipped) | **×0.932** | 2.617 → 2.861 | 0.317581 → **0.317322** |
+
+The deletion therefore costs 4.9% of the wall clock at the frozen recipe and 7.3% at the retuned one.
+It is worth more there because rounds 4-5 shrank the kernel's share of the call, so the plan build and
+the layout walk the arena optimised are a bigger part of a 2.6 ms call than of a 6.1 ms one. In
+exchange the mean LogLoss falls by 2.5e-4 / 2.6e-4, which is what iter 61b had been buying with
+accuracy.
+
+The two components, measured separately on the 50-user set where the band is defined: the cruder
+transcendentals ×0.980 (mean LogLoss 0.308995 → 0.308567) and the arena ×0.961
+(bit-for-bit: identical parameters and LogLoss on all 50 users).
+
+**What it does to the numbers in this file and in the README:**
 
 - **The product loses two accepted iterations** (23 and 61), so the progress plot's cumulative figure
-  drops from ×466.3 to ×404.3 and its round-1 product from ×112.7 to ×102.9. Round 3's product is
-  now iter 60 alone (×1.062).
-- **The end-to-end chains were measured with the trade in place and were not re-run.** The README's
-  ×510 / ×1170 become ×500 / ×1145 by multiplying the measured ×0.98, and the plot's yellow star is
-  moved with them. The correction is applied to the whole chain although only round 3 contained the
-  trade, because the round-3 factor on its own (1.109 → 1.087) gives the same 495 to three digits.
+  drops from ×466.3 to ×404.3 and its round-1 product from ×112.7 to ×102.9.
+  Round 3's product is now iter 60 alone (×1.062).
+- **Both chains are re-anchored on the runs above**: the code-only row is 98.2 × 1.37 × 3.39
+  × 1.109 × 0.951 = ×481, and the retuned row is the old ×1168 × 0.932 =
+  ×1088. The plot's yellow star moves to ×1088 / 2.86 ms with them.
 
 ## Portability
 

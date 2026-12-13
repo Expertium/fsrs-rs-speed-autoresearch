@@ -65,7 +65,7 @@ Accept metric: **median per-user speed_ratio ≥ 1.05** (constraint 12) AND **sp
 | 58 | 6 | 6 | 1.059 | 11456 | 11390 | 0.994 | 0.986 | ✓ | accepted | iter57 stack plus cards ordered by first appearance, halves-first gradient lane sums |
 | 59 | 6 | 6 | 1.006 | 11390 | 11390 | 1.000 | 1.000 | ✓ | rejected | Merge the mutually exclusive post-lapse exp2s (bit-for-bit, +0.65%) |
 | 60 | 6 | 5 | 1.062 | 11390 | 11599 | 1.018 | 1.046 | ✓ | accepted | O(N) flat arena input: one review buffer instead of 37,970 per-prefix heap blocks |
-| 61 | 5 | 5 | 1.019 | 11599 | 11685 | 1.007 | 1.019 | ✓ | rejected | Card-grouped arena steps alone (its FAST half removed by constraint 14): 1.0188, below the 5% floor; the arena stays as an unlogged bit-for-bit trim |
+| 61 | 5 | 5 | 1.019 | 11599 | 11685 | 1.007 | 1.019 | ✓ | rejected | Card-grouped arena + FAST transcendentals in one stack, logged 1.0523; **both halves deleted 2026-12-13** - the arena alone was 1.0188, below the 5% floor, and the cruder transcendentals are forbidden by constraint 14. The deletion costs x0.951 (frozen recipe) / x0.932 (retuned) on 1000 users, measured end to end |
 
 **Cumulative speed_ratio (product of accepted): ×404.343** — upward-biased (winner's curse); anchor periodically vs iter-0 baseline.
 
